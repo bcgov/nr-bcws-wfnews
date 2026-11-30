@@ -127,6 +127,7 @@ export class MapLayersDrawerSectionComponent implements OnChanges {
         case 'bans-and-prohibitions-cat2':
         case 'bans-and-prohibitions-cat3':
         case 'bans-and-prohibitions-highlight':
+        case 'bans-and-prohibitions-municipalities':
           this.bansAndProhibitions = true;
           break;
         case 'clab-indian-reserves':
@@ -227,6 +228,10 @@ export class MapLayersDrawerSectionComponent implements OnChanges {
       },
       {
         itemId: 'bans-and-prohibitions-highlight',
+        visible: this.bansAndProhibitions,
+      },
+      {
+        itemId: 'bans-and-prohibitions-municipalities',
         visible: this.bansAndProhibitions,
       },
       { itemId: 'clab-indian-reserves', visible: this.indianReserves },

@@ -1,4 +1,5 @@
 import { UntypedFormControl } from '@angular/forms';
+import { Preferences } from '@capacitor/preferences';
 import { ActiveWildfireMapComponent } from './active-wildfire-map.component';
 
 const POSITION = { coords: { latitude: 48.4, longitude: -123.4 } };
@@ -79,5 +80,48 @@ describe('ActiveWildfireMapComponent location FAB', () => {
     await c.useMyCurrentLocation();
     expect(c.locationState).toBe('finding');
     expect(c.locating).toBe(false);
+  });
+});
+
+describe('ActiveWildfireMapComponent onSelectLayer', () => {
+  function mapForLayerSelection() {
+    const c: any = Object.create(ActiveWildfireMapComponent.prototype);
+    const setDisplayContextItemsVisible = jasmine.createSpy('setDisplayContextItemsVisible');
+    Object.assign(c, {
+      url: '',
+      snowPlowHelper: () => {},
+      smkApiReady: Promise.resolve(),
+      smkApi: { setDisplayContextItemsVisible },
+    });
+    return { c, setDisplayContextItemsVisible };
+  }
+
+  beforeEach(() => {
+    spyOn(Preferences, 'set').and.returnValue(Promise.resolve());
+  });
+
+  it('shows bans-and-prohibitions-municipalities with bans-and-prohibitions', async () => {
+    const { c, setDisplayContextItemsVisible } = mapForLayerSelection();
+
+    c.onSelectLayer('bans-and-prohibitions');
+    await c.smkApiReady;
+
+    const layers = setDisplayContextItemsVisible.calls.mostRecent().args;
+    expect(layers).toContain({ itemId: 'bans-and-prohibitions-municipalities', visible: true });
+    expect(layers).toContain({ itemId: 'abms-municipalities', visible: true });
+    expect(layers).toContain({ itemId: 'bans-and-prohibitions-cat1', visible: true });
+    expect(layers).toContain({ itemId: 'bans-and-prohibitions-cat2', visible: true });
+    expect(layers).toContain({ itemId: 'bans-and-prohibitions-cat3', visible: true });
+  });
+
+  it('shows abms-municipalities without bans-and-prohibitions-municipalities on local-authorities', async () => {
+    const { c, setDisplayContextItemsVisible } = mapForLayerSelection();
+
+    c.onSelectLayer('local-authorities');
+    await c.smkApiReady;
+
+    const layers = setDisplayContextItemsVisible.calls.mostRecent().args;
+    expect(layers).toContain({ itemId: 'abms-municipalities', visible: true });
+    expect(layers).toContain({ itemId: 'bans-and-prohibitions-municipalities', visible: false });
   });
 });

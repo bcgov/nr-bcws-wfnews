@@ -1015,6 +1015,7 @@ export class ActiveWildfireMapComponent
       /* 24 */ { itemId: "active-wildfires-holding", visible: true }, // Always on
       /* 25 */ { itemId: "active-wildfires-under-control", visible: true }, // Always on
       /* 26 */ { itemId: "bc-fire-centres-labels", visible: true }, // Always on
+      /* 27 */ { itemId: "bans-and-prohibitions-municipalities", visible: false },
 
       // Not in a feature but need to be cleared
       { itemId: "current-conditions--default", visible: false },
@@ -1042,6 +1043,7 @@ export class ActiveWildfireMapComponent
           layers[19].visible = true;
           layers[20].visible = true;
           layers[21].visible = true;
+          layers[27].visible = true;
           break;
 
         case "smoke-forecast":
