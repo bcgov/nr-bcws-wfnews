@@ -5,7 +5,7 @@ import { AppConfigService } from '@wf1/core-ui';
 import { from, Observable } from 'rxjs';
 import { map, timeout } from 'rxjs/operators';
 
-export const PING_TIMEOUT_MS = 3000;
+export const MAP_PING_TIMEOUT_MS = 3000;
 
 /** Reaches the network: the WFNEWS API check, and GET requests that must work on the phone. */
 @Injectable({
@@ -17,14 +17,15 @@ export class ConnectivityService {
     private appConfigService: AppConfigService,
   ) {}
 
-  pingService(): Observable<any> {
+  pingService(timeoutMs?: number): Observable<any> {
     const url = this.appConfigService.getConfig().rest['wfnews'];
-    return this.http.get(url).pipe(timeout(PING_TIMEOUT_MS));
+    const req$ = this.http.get(url);
+    return timeoutMs != null ? req$.pipe(timeout(timeoutMs)) : req$;
   }
 
-  async checkOnlineStatus(): Promise<boolean> {
+  async checkOnlineStatus(timeoutMs?: number): Promise<boolean> {
     try {
-      await this.pingService().toPromise();
+      await this.pingService(timeoutMs).toPromise();
       return true;
     } catch (error) {
       return false;

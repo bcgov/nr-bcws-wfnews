@@ -32,7 +32,10 @@ import { Subscription } from 'rxjs';
 import { ReportOfFire } from '../reportOfFireModel';
 import { RoFPage } from '../rofPage';
 import * as turf from '@turf/turf';
-import { ConnectivityService } from '@app/services/connectivity.service';
+import {
+  ConnectivityService,
+  MAP_PING_TIMEOUT_MS,
+} from '@app/services/connectivity.service';
 import {
   isOfflineBasemapAvailable,
   OFFLINE_BASEMAP_ID,
@@ -356,7 +359,9 @@ export class RoFLocationPage extends RoFPage implements AfterViewInit, OnDestroy
   }
 
   loadMapConfig() {
-    this.connectivityService.checkOnlineStatus().then((online) => {
+    this.connectivityService
+      .checkOnlineStatus(MAP_PING_TIMEOUT_MS)
+      .then((online) => {
       const baseMap =
         !online && isOfflineBasemapAvailable() ? OFFLINE_BASEMAP_ID : 'topography';
       this.mapConfigService.getReportOfFireMapConfig(baseMap).then((cfg) => {

@@ -1,6 +1,9 @@
 import { fakeAsync, tick } from '@angular/core/testing';
-import { NEVER, of, throwError } from 'rxjs';
-import { ConnectivityService, PING_TIMEOUT_MS } from './connectivity.service';
+import { NEVER, of, Subject, throwError } from 'rxjs';
+import {
+  ConnectivityService,
+  MAP_PING_TIMEOUT_MS,
+} from './connectivity.service';
 
 function makeService(getImpl: () => any): ConnectivityService {
   const http = { get: jasmine.createSpy('get').and.callFake(getImpl) };
@@ -23,18 +26,36 @@ describe('ConnectivityService', () => {
     expect(await service.checkOnlineStatus()).toBe(false);
   });
 
-  it('answers false when a weak-network ping stalls past the timeout', fakeAsync(() => {
+  it('answers false when a weak-network ping stalls past the given timeout', fakeAsync(() => {
     const service = makeService(() => NEVER);
+    let online: boolean | undefined;
+
+    service.checkOnlineStatus(MAP_PING_TIMEOUT_MS).then((result) => {
+      online = result;
+    });
+
+    tick(MAP_PING_TIMEOUT_MS - 1);
+    expect(online).toBeUndefined();
+
+    tick(1);
+    expect(online).toBe(false);
+  }));
+
+  it('does not time out when no timeout is passed', fakeAsync(() => {
+    const response$ = new Subject<any>();
+    const service = makeService(() => response$.asObservable());
     let online: boolean | undefined;
 
     service.checkOnlineStatus().then((result) => {
       online = result;
     });
 
-    tick(PING_TIMEOUT_MS - 1);
+    tick(MAP_PING_TIMEOUT_MS * 10);
     expect(online).toBeUndefined();
 
-    tick(1);
-    expect(online).toBe(false);
+    response$.next({ ok: true });
+    response$.complete();
+    tick();
+    expect(online).toBe(true);
   }));
 });

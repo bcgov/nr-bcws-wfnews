@@ -20,7 +20,10 @@ import ConfigJson from '../report-of-fire.config.json';
 import { ReportOfFire } from '../reportOfFireModel';
 import { RoFPage } from '../rofPage';
 import * as turf from '@turf/turf';
-import { ConnectivityService } from '@app/services/connectivity.service';
+import {
+  ConnectivityService,
+  MAP_PING_TIMEOUT_MS,
+} from '@app/services/connectivity.service';
 import {
   isOfflineBasemapAvailable,
   OFFLINE_BASEMAP_ID,
@@ -224,7 +227,9 @@ export class RoFReviewPage extends RoFPage implements AfterViewInit {
       coords.push(toLonLat(here));
     }
 
-    const online = await this.connectivityService.checkOnlineStatus();
+    const online = await this.connectivityService.checkOnlineStatus(
+      MAP_PING_TIMEOUT_MS,
+    );
     this.mapConfig = await this.mapConfigService.getPreviewMapConfig({
       extent: coordsToExtent(coords),
       maxZoom: 18,
