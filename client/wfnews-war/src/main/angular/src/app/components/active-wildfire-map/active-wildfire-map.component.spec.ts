@@ -108,7 +108,7 @@ describe('ActiveWildfireMapComponent onSelectLayer', () => {
 
     const layers = setDisplayContextItemsVisible.calls.mostRecent().args;
     expect(layers).toContain({ itemId: 'bans-and-prohibitions-municipalities', visible: true });
-    expect(layers).toContain({ itemId: 'abms-municipalities', visible: true });
+    expect(layers).toContain({ itemId: 'abms-municipalities', visible: false });
     expect(layers).toContain({ itemId: 'bans-and-prohibitions-cat1', visible: true });
     expect(layers).toContain({ itemId: 'bans-and-prohibitions-cat2', visible: true });
     expect(layers).toContain({ itemId: 'bans-and-prohibitions-cat3', visible: true });
@@ -123,5 +123,56 @@ describe('ActiveWildfireMapComponent onSelectLayer', () => {
     const layers = setDisplayContextItemsVisible.calls.mostRecent().args;
     expect(layers).toContain({ itemId: 'abms-municipalities', visible: true });
     expect(layers).toContain({ itemId: 'bans-and-prohibitions-municipalities', visible: false });
+  });
+});
+
+describe('ActiveWildfireMapComponent initMap bans municipalities sync', () => {
+  it('syncs bans-and-prohibitions-municipalities with cat1/2/3 visibility without touching abms-municipalities', () => {
+    const visible: Record<string, boolean> = {};
+    let onVisibilityChanged: (() => void) | undefined;
+    const setItemVisible = jasmine
+      .createSpy('setItemVisible')
+      .and.callFake((id: string, value: boolean) => {
+        visible[id] = value;
+      });
+    const smk = {
+      $viewer: {
+        changedLayerVisibility: (cb: () => void) => {
+          onVisibilityChanged = cb;
+        },
+        displayContext: {
+          layers: {
+            isItemVisible: (id: string) => Boolean(visible[id]),
+            setItemVisible,
+          },
+        },
+      },
+    };
+
+    const c: any = Object.create(ActiveWildfireMapComponent.prototype);
+    Object.assign(c, {
+      resolveSmkApi: () => {},
+      initializeLayers: () => {},
+    });
+
+    c.initMap(smk);
+    expect(onVisibilityChanged).toBeDefined();
+
+    // Turning on cat2 enables bans-and-prohibitions-municipalities, leaving abms-municipalities untouched
+    visible['bans-and-prohibitions-cat2'] = true;
+    onVisibilityChanged();
+    expect(setItemVisible).toHaveBeenCalledTimes(1);
+    expect(setItemVisible).toHaveBeenCalledWith('bans-and-prohibitions-municipalities', true);
+    expect(visible['abms-municipalities']).toBeUndefined();
+
+    // Firing again while already in sync does not call setItemVisible again
+    onVisibilityChanged();
+    expect(setItemVisible).toHaveBeenCalledTimes(1);
+
+    // Turning off cat2 disables bans-and-prohibitions-municipalities
+    visible['bans-and-prohibitions-cat2'] = false;
+    onVisibilityChanged();
+    expect(setItemVisible).toHaveBeenCalledTimes(2);
+    expect(setItemVisible).toHaveBeenCalledWith('bans-and-prohibitions-municipalities', false);
   });
 });

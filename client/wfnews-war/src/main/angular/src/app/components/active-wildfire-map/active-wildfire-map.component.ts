@@ -767,6 +767,27 @@ export class ActiveWildfireMapComponent
   initMap(smk: any) {
     this.smkApi = new SmkApi(smk);
     this.resolveSmkApi(this.smkApi);
+    smk?.$viewer?.changedLayerVisibility?.(() => {
+      const displayLayers = smk?.$viewer?.displayContext?.layers;
+      if (!displayLayers) {
+        return;
+      }
+      const anyBanVisible = Boolean(
+        displayLayers.isItemVisible("bans-and-prohibitions-cat1") ||
+        displayLayers.isItemVisible("bans-and-prohibitions-cat2") ||
+        displayLayers.isItemVisible("bans-and-prohibitions-cat3"),
+      );
+      if (
+        Boolean(
+          displayLayers.isItemVisible("bans-and-prohibitions-municipalities"),
+        ) !== anyBanVisible
+      ) {
+        displayLayers.setItemVisible(
+          "bans-and-prohibitions-municipalities",
+          anyBanVisible,
+        );
+      }
+    });
     this.initializeLayers();
   }
 
@@ -1039,7 +1060,6 @@ export class ActiveWildfireMapComponent
 
         case "bans-and-prohibitions":
           layers[5].visible = true;
-          layers[17].visible = true;
           layers[19].visible = true;
           layers[20].visible = true;
           layers[21].visible = true;
