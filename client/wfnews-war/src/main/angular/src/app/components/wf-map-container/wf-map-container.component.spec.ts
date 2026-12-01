@@ -319,9 +319,24 @@ describe('WFMapContainerComponent bans municipality identify', () => {
         properties: { ADMIN_AREA_NAME: 'City of Kelowna' },
         geometry: { type: 'Polygon', coordinates: [KELOWNA_RING] },
       },
-      cat1: { layerId: 'bans-and-prohibitions-cat1', properties: { FIRE_CENTRE_NAME: 'Kamloops' } },
-      cat2: { layerId: 'bans-and-prohibitions-cat2', properties: { FIRE_CENTRE_NAME: 'Kamloops' } },
-      cat3: { layerId: 'bans-and-prohibitions-cat3', properties: { FIRE_CENTRE_NAME: 'Kamloops' } },
+      cat1: {
+        type: 'Feature',
+        layerId: 'bans-and-prohibitions-cat1',
+        properties: { FIRE_CENTRE_NAME: 'Kamloops' },
+        geometry: { type: 'Polygon', coordinates: [KELOWNA_RING] },
+      },
+      cat2: {
+        type: 'Feature',
+        layerId: 'bans-and-prohibitions-cat2',
+        properties: { FIRE_CENTRE_NAME: 'Kamloops' },
+        geometry: { type: 'Polygon', coordinates: [KELOWNA_RING] },
+      },
+      cat3: {
+        type: 'Feature',
+        layerId: 'bans-and-prohibitions-cat3',
+        properties: { FIRE_CENTRE_NAME: 'Kamloops' },
+        geometry: { type: 'Polygon', coordinates: [KELOWNA_RING] },
+      },
     };
     const smk = bansSmk(featureSet);
     const { component, results } = container(smk);

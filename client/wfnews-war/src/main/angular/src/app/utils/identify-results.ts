@@ -219,7 +219,11 @@ export function filterMunicipalityBanFeatureSet(
     }
     const feature = featureSet[fid];
     if (BAN_LAYER_IDS.includes(feature?.layerId)) {
-      if (!fireCentreName && feature?.properties?.FIRE_CENTRE_NAME) {
+      if (
+        !fireCentreName &&
+        feature?.properties?.FIRE_CENTRE_NAME &&
+        isPointInPolygonFeature(clickPoint, feature)
+      ) {
         fireCentreName = feature.properties.FIRE_CENTRE_NAME;
       }
       delete featureSet[fid];

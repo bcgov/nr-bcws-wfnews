@@ -132,13 +132,20 @@ describe('identify-results', () => {
       geometry: { type, coordinates },
     });
 
+    const ban = (layerId: string, fireCentreName: string, coordinates: any = [KELOWNA_RING]) => ({
+      type: 'Feature',
+      layerId,
+      properties: { FIRE_CENTRE_NAME: fireCentreName },
+      geometry: { type: 'Polygon', coordinates },
+    });
+
     it('removes Category 1/2/3 bans, transfers FIRE_CENTRE_NAME, drops non-containing municipalities, and keeps other layers when inside a municipality', () => {
       const featureSet: Record<string, any> = {
         muniInside: municipality('City of Kelowna', [KELOWNA_RING]),
         muniNeighbor: municipality('City of West Kelowna', [WEST_KELOWNA_RING]),
-        cat1: item('bans-and-prohibitions-cat1', { FIRE_CENTRE_NAME: 'Kamloops' }),
-        cat2: item('bans-and-prohibitions-cat2', { FIRE_CENTRE_NAME: 'Kamloops' }),
-        cat3: item('bans-and-prohibitions-cat3', { FIRE_CENTRE_NAME: 'Kamloops' }),
+        cat1: ban('bans-and-prohibitions-cat1', 'Kamloops'),
+        cat2: ban('bans-and-prohibitions-cat2', 'Kamloops'),
+        cat3: ban('bans-and-prohibitions-cat3', 'Kamloops'),
         wildfire: item('active-wildfires-holding'),
         station: item('weather-stations'),
         standardMuni: item('abms-municipalities'),
@@ -155,6 +162,39 @@ describe('identify-results', () => {
       expect(result.fireCentreName).toBe('Kamloops');
 
       expect(Object.keys(featureSet)).toEqual(['muniInside', 'wildfire', 'station', 'standardMuni']);
+    });
+
+    it('takes FIRE_CENTRE_NAME only from a ban polygon containing the clicked point', () => {
+      const featureSet: Record<string, any> = {
+        muniInside: municipality('City of Kelowna', [KELOWNA_RING]),
+        neighborBan: ban('bans-and-prohibitions-cat1', 'Coastal', [WEST_KELOWNA_RING]),
+        localBan: ban('bans-and-prohibitions-cat2', 'Kamloops', [KELOWNA_RING]),
+      };
+
+      const result = filterMunicipalityBanFeatureSet(featureSet, {
+        longitude: -119.45,
+        latitude: 49.9,
+      });
+
+      expect(result.fireCentreName).toBe('Kamloops');
+      expect(result.matchedMunicipalities[0].properties.FIRE_CENTRE_NAME).toBe('Kamloops');
+      expect(Object.keys(featureSet)).toEqual(['muniInside']);
+    });
+
+    it('returns null fireCentreName when only a non-containing neighbor ban is present', () => {
+      const featureSet: Record<string, any> = {
+        muniInside: municipality('City of Kelowna', [KELOWNA_RING]),
+        neighborBan: ban('bans-and-prohibitions-cat1', 'Coastal', [WEST_KELOWNA_RING]),
+      };
+
+      const result = filterMunicipalityBanFeatureSet(featureSet, {
+        longitude: -119.45,
+        latitude: 49.9,
+      });
+
+      expect(result.fireCentreName).toBeNull();
+      expect(result.matchedMunicipalities[0].properties.FIRE_CENTRE_NAME).toBeUndefined();
+      expect(Object.keys(featureSet)).toEqual(['muniInside']);
     });
 
     it('drops municipality features and preserves bans when point is outside the polygon', () => {
@@ -175,7 +215,7 @@ describe('identify-results', () => {
     it('handles MultiPolygon municipality geometries', () => {
       const featureSet: Record<string, any> = {
         muni: municipality('District', [[WEST_KELOWNA_RING], [KELOWNA_RING]], 'MultiPolygon'),
-        cat1: item('bans-and-prohibitions-cat1', { FIRE_CENTRE_NAME: 'Coastal' }),
+        cat1: ban('bans-and-prohibitions-cat1', 'Coastal'),
       };
 
       const result = filterMunicipalityBanFeatureSet(featureSet, {
