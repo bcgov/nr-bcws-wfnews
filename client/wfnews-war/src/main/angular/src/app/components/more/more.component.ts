@@ -19,9 +19,9 @@ export class MoreComponent implements OnInit{
   public snowPlowHelper = snowPlowHelper;
   public buildNumber: string;
   public showVersion = true;
-  disclaimerUrl = this.appConfig.getConfig().externalAppConfig['disclaimerUrl'].toString();
-  privacyUrl = this.appConfig.getConfig().externalAppConfig['privacyUrl'].toString();
-  copyrightUrl = this.appConfig.getConfig().externalAppConfig['copyrightUrl'].toString();
+  public disclaimerUrl: string;
+  public privacyUrl: string;
+  public copyrightUrl: string;
 
   /** Says how many taps are left, once the user is clearly on purpose. */
   public tapHint = '';
@@ -32,12 +32,23 @@ export class MoreComponent implements OnInit{
     private debugAccess: DebugAccessService) {}
 
   ngOnInit(): void {
-    const version = this.appConfig.getConfig().application.version;
+    const config = this.appConfig.getConfig();
+    const version = config.application.version;
     if (version) {
       this.versionNumber = 'Version ' + version;
     }
     if (BUILD_NUMBER) {
       this.buildNumber = ' Build: ' + BUILD_NUMBER;
+    }
+    const externalAppConfig = config.externalAppConfig;
+    this.disclaimerUrl = externalAppConfig?.['bcwsDisclaimerUrl']?.toString();
+    this.privacyUrl = externalAppConfig?.['privacyUrl']?.toString();
+    this.copyrightUrl = externalAppConfig?.['copyrightUrl']?.toString();
+  }
+
+  openLink(url: string) {
+    if (url) {
+      window.open(url, '_blank');
     }
   }
 
