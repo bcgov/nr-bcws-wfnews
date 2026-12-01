@@ -47,7 +47,7 @@ export function AbmsMunicipalitiesLayerConfig(ls: layerSettings) {
       serviceUrl: ls.openmapsBaseUrl,
       layerName: 'pub:WHSE_LEGAL_ADMIN_BOUNDARIES.ABMS_MUNICIPALITIES_SP',
       sld: `@${window.location.protocol}//${window.location.host}/assets/js/smk/bans-and-prohibitions-municipalities.sld`,
-      isQueryable: false,
+      isQueryable: true,
       titleAttribute: 'ADMIN_AREA_NAME',
       geometryAttribute: 'SHAPE',
     },

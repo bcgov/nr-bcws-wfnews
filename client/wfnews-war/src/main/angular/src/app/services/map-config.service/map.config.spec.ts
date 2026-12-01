@@ -57,7 +57,7 @@ describe('AbmsMunicipalitiesLayerConfig', () => {
     expect(bansOverlay.type).toBe('wms');
     expect(bansOverlay.serviceUrl).toBe('https://openmaps.example/wms');
     expect(bansOverlay.layerName).toBe('pub:WHSE_LEGAL_ADMIN_BOUNDARIES.ABMS_MUNICIPALITIES_SP');
-    expect(bansOverlay.isQueryable).toBe(false);
+    expect(bansOverlay.isQueryable).toBe(true);
     expect(bansOverlay.sld).toMatch(/\/assets\/js\/smk\/bans-and-prohibitions-municipalities\.sld$/);
     expect(bansOverlay.styleName).toBeUndefined();
   });

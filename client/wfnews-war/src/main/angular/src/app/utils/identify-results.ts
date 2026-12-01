@@ -1,4 +1,12 @@
-import { displayItemTitle, getActiveMap } from '@app/utils';
+import { displayItemTitle, getActiveMap, hasOwn } from '@app/utils';
+import * as turf from '@turf/turf';
+
+export const BAN_LAYER_IDS = [
+  'bans-and-prohibitions-cat1',
+  'bans-and-prohibitions-cat2',
+  'bans-and-prohibitions-cat3',
+];
+export const BANS_MUNICIPALITIES_LAYER_ID = 'bans-and-prohibitions-municipalities';
 
 // A fire perimeter lists with the fires, so one fire shows one row.
 export const WILDFIRE_LAYER_IDS = [
@@ -33,7 +41,7 @@ export function groupIdentifyResults(items: any[]): IdentifyResults {
     wildfires: on(...WILDFIRE_LAYER_IDS),
     evacs: on('evacuation-orders-and-alerts-wms'),
     areaRestrictions: on('area-restrictions'),
-    bansAndProhibitions: on('bans-and-prohibitions-cat1', 'bans-and-prohibitions-cat2', 'bans-and-prohibitions-cat3'),
+    bansAndProhibitions: on(...BAN_LAYER_IDS, BANS_MUNICIPALITIES_LAYER_ID),
     dangerRatings: on('danger-rating'),
     roadEvents: on('drive-bc-active-events'),
     closedRecreationSites: on('closed-recreation-sites'),
@@ -49,7 +57,7 @@ export function groupIdentifyResults(items: any[]): IdentifyResults {
 export const LOCAL_AUTHORITY_LAYER_IDS = ['abms-regional-districts', 'clab-indian-reserves', 'abms-municipalities', 'fnt-treaty-land'];
 
 export type IdentifyKind =
-  | 'wildfire' | 'evacuation' | 'area-restriction' | 'ban' | 'danger-rating' | 'closed-recreation-site'
+  | 'wildfire' | 'evacuation' | 'area-restriction' | 'ban' | 'ban-municipality' | 'danger-rating' | 'closed-recreation-site'
   | 'road-event' | 'protected-land' | 'local-authority' | 'weather-station';
 
 /** The card an identify result opens. A wildfire from the wildfire list has no layer, only its incident fields. */
@@ -57,6 +65,9 @@ export function identifyKind(item: any): IdentifyKind | null {
   const layerId: string = item?.layerId ?? '';
   if (WILDFIRE_LAYER_IDS.includes(layerId) || (!layerId && item?.incidentNumberLabel)) {
     return 'wildfire';
+  }
+  if (layerId === BANS_MUNICIPALITIES_LAYER_ID) {
+    return 'ban-municipality';
   }
   if (layerId.includes('bans-and-prohibitions')) {
     return 'ban';
@@ -79,6 +90,7 @@ export function identifyKind(item: any): IdentifyKind | null {
 const KIND_TITLES: Partial<Record<IdentifyKind, string>> = {
   'area-restriction': 'Area Restrictions',
   ban: 'Fire Prohibitions',
+  'ban-municipality': 'Fire Prohibitions',
   'danger-rating': 'Wildfire Danger Rating',
   'closed-recreation-site': 'Closed Recreational Sites',
   'road-event': 'Road Events',
@@ -132,4 +144,99 @@ export function clearIdentifyOnMap() {
     map.$viewer.identified.clear();
     map.$sidepanel.setExpand(0);
   }
+}
+
+export function formatFireCentreName(name?: string | null): string | null {
+  const trimmed = name?.trim();
+  if (!trimmed) {
+    return null;
+  }
+  return /fire centre$/i.test(trimmed) ? trimmed : `${trimmed} Fire Centre`;
+}
+
+function isPointInPolygonFeature(clickPoint: ReturnType<typeof turf.point>, feature: any): boolean {
+  const geometry = feature?.geometry;
+  if (
+    !geometry ||
+    (geometry.type !== 'Polygon' && geometry.type !== 'MultiPolygon') ||
+    !Array.isArray(geometry.coordinates)
+  ) {
+    return false;
+  }
+  try {
+    return turf.booleanPointInPolygon(clickPoint, feature);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Verifies identified `bans-and-prohibitions-municipalities` polygons contain
+ * the tapped point, drops non-containing polygons, and when inside a
+ * municipality removes Category 1/2/3 ban results at that location while
+ * carrying forward `FIRE_CENTRE_NAME` if present on a removed ban.
+ */
+export function filterMunicipalityBanFeatureSet(
+  featureSet: Record<string, any>,
+  point?: { longitude: number | string; latitude: number | string } | null,
+): { matchedMunicipalities: any[]; fireCentreName: string | null } {
+  if (!featureSet) {
+    return { matchedMunicipalities: [], fireCentreName: null };
+  }
+
+  const municipalityKeys = Object.keys(featureSet).filter(
+    (fid) => hasOwn(featureSet, fid) && featureSet[fid]?.layerId === BANS_MUNICIPALITIES_LAYER_ID,
+  );
+  if (!municipalityKeys.length) {
+    return { matchedMunicipalities: [], fireCentreName: null };
+  }
+
+  const lon = Number(point?.longitude);
+  const lat = Number(point?.latitude);
+  if (!Number.isFinite(lon) || !Number.isFinite(lat)) {
+    municipalityKeys.forEach((fid) => delete featureSet[fid]);
+    return { matchedMunicipalities: [], fireCentreName: null };
+  }
+
+  const clickPoint = turf.point([lon, lat]);
+  const insideKeys: string[] = [];
+  for (const fid of municipalityKeys) {
+    if (isPointInPolygonFeature(clickPoint, featureSet[fid])) {
+      insideKeys.push(fid);
+    } else {
+      delete featureSet[fid];
+    }
+  }
+
+  if (!insideKeys.length) {
+    return { matchedMunicipalities: [], fireCentreName: null };
+  }
+
+  let fireCentreName: string | null = null;
+  for (const fid of Object.keys(featureSet)) {
+    if (!hasOwn(featureSet, fid)) {
+      continue;
+    }
+    const feature = featureSet[fid];
+    if (BAN_LAYER_IDS.includes(feature?.layerId)) {
+      if (!fireCentreName && feature?.properties?.FIRE_CENTRE_NAME) {
+        fireCentreName = feature.properties.FIRE_CENTRE_NAME;
+      }
+      delete featureSet[fid];
+    }
+  }
+
+  if (fireCentreName) {
+    for (const fid of insideKeys) {
+      featureSet[fid].properties = {
+        ...featureSet[fid].properties,
+        FIRE_CENTRE_NAME: fireCentreName,
+      };
+    }
+  }
+
+  return {
+    matchedMunicipalities: insideKeys.map((fid) => featureSet[fid]),
+    fireCentreName,
+  };
 }

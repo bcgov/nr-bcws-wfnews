@@ -11,6 +11,10 @@ import {
   ViewChild,
 } from '@angular/core';
 import { hasOwn } from '@app/utils';
+import {
+  BANS_MUNICIPALITIES_LAYER_ID,
+  filterMunicipalityBanFeatureSet,
+} from '@app/utils/identify-results';
 import { haversineDistance } from '@app/services/wfnews-map.service/util';
 import { PointIdService } from '../../services/point-id.service';
 import { WFMapService } from '../../services/wf-map.service';
@@ -103,7 +107,11 @@ export class WFMapContainerComponent implements OnDestroy, OnChanges {
                 return;
               }
               self.loadStationWeather(smk);
-              self.addSelectedIncidentPanels(smk, self.addNearestStation(smk, location));
+              const pending = Promise.all([
+                self.addNearestStation(smk, location),
+                self.applyMunicipalityBanIdentify(smk, location),
+              ]).then(() => {});
+              self.addSelectedIncidentPanels(smk, pending);
             });
 
             return smk;
@@ -212,6 +220,70 @@ export class WFMapContainerComponent implements OnDestroy, OnChanges {
     viewer.identified.add(STATION_LAYER, [feature]);
     this.zone.run(() => this.pointIdService.loadStationWeather(feature));
   }
+
+  async applyMunicipalityBanIdentify(smk, location): Promise<void> {
+    const viewer = smk.$viewer;
+    const featureSet = viewer.identified?.featureSet;
+    const mapPoint = location?.map ?? location;
+    const { matchedMunicipalities, fireCentreName } = filterMunicipalityBanFeatureSet(
+      featureSet,
+      mapPoint,
+    );
+    if (!matchedMunicipalities.length || fireCentreName) {
+      return;
+    }
+
+    const serviceUrl = viewer.layerId?.[BANS_MUNICIPALITIES_LAYER_ID]?.config?.serviceUrl;
+    if (!serviceUrl) {
+      return;
+    }
+
+    const identify = this.identifyCount;
+    const resolved = await fetchFireCentreName(
+      serviceUrl,
+      Number(mapPoint.longitude),
+      Number(mapPoint.latitude),
+    );
+    if (identify !== this.identifyCount || identify === this.sentIdentify || !resolved) {
+      return;
+    }
+
+    matchedMunicipalities.forEach((feature) => {
+      feature.properties = {
+        ...feature.properties,
+        FIRE_CENTRE_NAME: resolved,
+      };
+    });
+  }
+}
+
+const FIRE_CENTRE_LAYER = 'pub:WHSE_LEGAL_ADMIN_BOUNDARIES.DRP_MOF_FIRE_CENTRES_SP';
+const FIRE_CENTRE_BOX_DEG = 0.0001;
+
+function fetchFireCentreName(serviceUrl: string, lon: number, lat: number): Promise<string | null> {
+  if (!Number.isFinite(lon) || !Number.isFinite(lat)) {
+    return Promise.resolve(null);
+  }
+  const minLon = lon - FIRE_CENTRE_BOX_DEG;
+  const maxLon = lon + FIRE_CENTRE_BOX_DEG;
+  const minLat = lat - FIRE_CENTRE_BOX_DEG;
+  const maxLat = lat + FIRE_CENTRE_BOX_DEG;
+  const polygon = `${minLon} ${minLat},${maxLon} ${minLat},${maxLon} ${maxLat},${minLon} ${maxLat},${minLon} ${minLat}`;
+  const params = new URLSearchParams({
+    service: 'WFS',
+    version: '1.1.0',
+    request: 'GetFeature',
+    srsName: 'EPSG:4326',
+    typename: FIRE_CENTRE_LAYER,
+    outputformat: 'application/json',
+    propertyName: 'MOF_FIRE_CENTRE_NAME',
+    cql_filter: `INTERSECTS(GEOMETRY,SRID=4326;POLYGON((${polygon})))`,
+  });
+  const url = serviceUrl + (serviceUrl.includes('?') ? '&' : '?') + params;
+  return fetch(url)
+    .then((resp) => (resp.ok ? resp.json() : Promise.reject(resp.status)))
+    .then((data) => data?.features?.[0]?.properties?.MOF_FIRE_CENTRE_NAME ?? null)
+    .catch(() => null);
 }
 
 const STATION_LAYER = 'weather-stations';

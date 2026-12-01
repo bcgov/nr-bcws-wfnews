@@ -1,0 +1,6 @@
+<wfnews-identify-card-frame [layout]="layout" [compact]="compact" [heading]="municipalityName">
+    <wfnews-identify-card-line *ngIf="fireCentreName" icon="location-pin">
+        <span>{{fireCentreName}}</span>
+    </wfnews-identify-card-line>
+    <wfnews-identify-card-description [mode]="descriptionMode" [html]="municipalityBansInfo"></wfnews-identify-card-description>
+</wfnews-identify-card-frame>

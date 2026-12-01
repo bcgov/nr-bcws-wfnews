@@ -216,6 +216,7 @@ import { IdentifyWildfireCardComponent } from './components/identify-results/ide
 import { IdentifyEvacuationCardComponent } from './components/identify-results/identify-card/identify-evacuation-card/identify-evacuation-card.component';
 import { IdentifyAreaRestrictionCardComponent } from './components/identify-results/identify-card/identify-area-restriction-card/identify-area-restriction-card.component';
 import { IdentifyBanCardComponent } from './components/identify-results/identify-card/identify-ban-card/identify-ban-card.component';
+import { IdentifyBanMunicipalityCardComponent } from './components/identify-results/identify-card/identify-ban-municipality-card/identify-ban-municipality-card.component';
 import { IdentifyDangerRatingCardComponent } from './components/identify-results/identify-card/identify-danger-rating-card/identify-danger-rating-card.component';
 import { IdentifyClosedRecreationSiteCardComponent } from './components/identify-results/identify-card/identify-closed-recreation-site-card/identify-closed-recreation-site-card.component';
 import { IdentifyRoadEventCardComponent } from './components/identify-results/identify-card/identify-road-event-card/identify-road-event-card.component';
@@ -554,6 +555,7 @@ export const DATE_FORMATS = {
     IdentifyEvacuationCardComponent,
     IdentifyAreaRestrictionCardComponent,
     IdentifyBanCardComponent,
+    IdentifyBanMunicipalityCardComponent,
     IdentifyDangerRatingCardComponent,
     IdentifyClosedRecreationSiteCardComponent,
     IdentifyRoadEventCardComponent,
