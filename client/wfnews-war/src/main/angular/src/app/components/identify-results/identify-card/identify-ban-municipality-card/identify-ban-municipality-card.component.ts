@@ -8,7 +8,6 @@ import { IdentifyCardBase } from '../identify-card-base';
   templateUrl: './identify-ban-municipality-card.component.html',
 })
 export class IdentifyBanMunicipalityCardComponent extends IdentifyCardBase {
-  protected readonly compactOnDesktop = true;
   readonly municipalityBansInfo = INFORMATION_TEXTS.BANS_MUNICIPALITY_INFO;
 
   get municipalityName(): string {
