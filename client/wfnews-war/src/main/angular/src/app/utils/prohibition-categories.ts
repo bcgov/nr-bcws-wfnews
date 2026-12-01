@@ -38,10 +38,34 @@ export function prohibitionCategoryCqlFilter(category: 1 | 2 | 3): string {
   return `strMatches(CATEGORY, '.*(^|[^0-9])${category}([^0-9]|$).*') = true`;
 }
 
+export const BANS_MUNICIPALITIES_SLD_PATH =
+  'assets/js/smk/bans-and-prohibitions-municipalities.sld';
+
 /**
  * Compacts SLD XML to a single line without inter-tag whitespace, matching
  * SMK's `resolveSLD` so `sld_body` query parameters pass CloudFront WAF.
  */
 export function compactSld(sld: string): string {
   return sld.replace(/\s+/g, ' ').replace(/> </g, '><').trim();
+}
+
+/**
+ * Builds the non-queryable Municipalities WMS overlay layer for preview maps,
+ * using the compacted SLD so `sld_body` passes CloudFront WAF.
+ */
+export function prohibitionMunicipalitiesPreviewLayer(
+  serviceUrl: string,
+  sldBody: string,
+) {
+  return {
+    type: 'wms',
+    id: 'bans-and-prohibitions-municipalities',
+    title: 'Municipalities',
+    serviceUrl,
+    layerName: 'pub:WHSE_LEGAL_ADMIN_BOUNDARIES.ABMS_MUNICIPALITIES_SP',
+    version: '1.1.1',
+    sld: compactSld(sldBody),
+    isQueryable: false,
+    isVisible: true,
+  };
 }

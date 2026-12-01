@@ -1,7 +1,9 @@
 import {
+  BANS_MUNICIPALITIES_SLD_PATH,
   compactSld,
   parseProhibitionCategories,
   prohibitionCategoryCqlFilter,
+  prohibitionMunicipalitiesPreviewLayer,
 } from './prohibition-categories';
 
 describe('prohibition-categories', () => {
@@ -139,6 +141,31 @@ describe('prohibition-categories', () => {
       expect(compactSld(raw)).toBe(
         '<StyledLayerDescriptor version="1.0.0"><NamedLayer><Name>test layer</Name></NamedLayer></StyledLayerDescriptor>',
       );
+    });
+  });
+
+  describe('prohibitionMunicipalitiesPreviewLayer', () => {
+    it('builds the non-queryable municipalities overlay with compacted SLD', () => {
+      expect(BANS_MUNICIPALITIES_SLD_PATH).toBe(
+        'assets/js/smk/bans-and-prohibitions-municipalities.sld',
+      );
+      const layer = prohibitionMunicipalitiesPreviewLayer(
+        'https://openmaps.example/wms',
+        '<StyledLayerDescriptor version="1.0.0">\n\t<NamedLayer />\n</StyledLayerDescriptor>',
+      ) as any;
+
+      expect(layer).toEqual({
+        type: 'wms',
+        id: 'bans-and-prohibitions-municipalities',
+        title: 'Municipalities',
+        serviceUrl: 'https://openmaps.example/wms',
+        layerName: 'pub:WHSE_LEGAL_ADMIN_BOUNDARIES.ABMS_MUNICIPALITIES_SP',
+        version: '1.1.1',
+        sld: '<StyledLayerDescriptor version="1.0.0"><NamedLayer /></StyledLayerDescriptor>',
+        isQueryable: false,
+        isVisible: true,
+      });
+      expect(layer.opacity).toBeUndefined();
     });
   });
 });

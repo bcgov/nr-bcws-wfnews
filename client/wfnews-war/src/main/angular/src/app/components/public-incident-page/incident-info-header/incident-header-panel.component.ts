@@ -23,9 +23,11 @@ import { MapConfigService } from '@app/services/map-config.service';
 import { boundsToExtent, drawNearbyIncidents, extentToParam, fireOfNote, stageDot } from '@app/utils/preview-map';
 import { pingMarker } from '@app/utils/map-markers';
 import {
+  BANS_MUNICIPALITIES_SLD_PATH,
   compactSld,
   parseProhibitionCategories,
   prohibitionCategoryCqlFilter,
+  prohibitionMunicipalitiesPreviewLayer,
 } from '@app/utils/prohibition-categories';
 import { AppConfigService } from '@wf1/core-ui';
 import { EvacOrderOption } from '../../../conversion/models';
@@ -246,10 +248,11 @@ export class IncidentHeaderPanelComponent implements AfterViewInit, OnInit {
 
   /** One WMS layer for each category the ban holds, each with its own SLD. */
   private async banLayers(databcUrl: string) {
-    const [cat1sld, cat2sld, cat3sld, extent] = await Promise.all([
+    const [cat1sld, cat2sld, cat3sld, municipalitiesSld, extent] = await Promise.all([
       this.http.get('assets/js/smk/bans-cat1.sld', { responseType: 'text' }).toPromise(),
       this.http.get('assets/js/smk/bans-cat2.sld', { responseType: 'text' }).toPromise(),
       this.http.get('assets/js/smk/bans-cat3.sld', { responseType: 'text' }).toPromise(),
+      this.http.get(BANS_MUNICIPALITIES_SLD_PATH, { responseType: 'text' }).toPromise(),
       this.agolService
         .getBansAndProhibitionsById(this.params['eventNumber'], {
           returnGeometry: false,
@@ -288,6 +291,11 @@ export class IncidentHeaderPanelComponent implements AfterViewInit, OnInit {
     }
     if (this.banCategories.isCat1) {
       layers.push(category('bans-cat1', cat1sld, prohibitionCategoryCqlFilter(1)));
+    }
+    if (layers.length > 0) {
+      layers.unshift(
+        prohibitionMunicipalitiesPreviewLayer(databcUrl, municipalitiesSld),
+      );
     }
     return layers;
   }
