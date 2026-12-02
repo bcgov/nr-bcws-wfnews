@@ -69,6 +69,14 @@ describe('ban-municipalities-filter', () => {
       expect(cql).toMatch(/^INTERSECTS\(SHAPE,SRID=4326;(POLYGON|MULTIPOLYGON)\(/);
       expect(cql).not.toMatch(/\b(OR|AND)\b/i);
     });
+
+    it('produces the exact same filter when duplicate ban polygons are present', () => {
+      const kelowna = { type: 'Polygon', coordinates: [KELOWNA_RING] };
+      const kamloops = { type: 'Polygon', coordinates: [KAMLOOPS_RING] };
+      expect(
+        buildBanMunicipalitiesCqlFilter([kelowna, kamloops, kamloops]),
+      ).toBe(buildBanMunicipalitiesCqlFilter([kelowna, kamloops]));
+    });
   });
 
   describe('fetchActiveBanFeatures', () => {

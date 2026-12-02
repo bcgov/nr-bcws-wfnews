@@ -5,7 +5,7 @@ export const ACTIVE_BANS_TYPENAME =
 
 const DEFAULT_BUFFER_KM = 10;
 const DEFAULT_MAX_CQL_LENGTH = 1500;
-const SIMPLIFY_TOLERANCES = [0.12, 0.25, 0.5];
+const SIMPLIFY_TOLERANCES = [0.05, 0.12, 0.25, 0.5];
 
 export interface ActiveBanFeature {
   category: string | null;
@@ -35,21 +35,36 @@ function envelopeRing(geometryOrCollection: any, bufferKm: number): number[][] |
   }
 }
 
-function banRings(geometry: any, bufferKm: number, tolerance: number): number[][][] {
+function mergePolygons(geometries: any[]): any[] {
+  const pre = geometries.map((geom) => {
+    const feature = turf.feature(geom);
+    try {
+      return turf.simplify(feature, { tolerance: 0.05, highQuality: false });
+    } catch {
+      return feature;
+    }
+  });
+  if (pre.length <= 1) {
+    return pre;
+  }
   try {
-    const pre = turf.simplify(turf.feature(geometry), {
-      tolerance: tolerance / 2,
-      highQuality: false,
-    });
+    const merged = turf.union(turf.featureCollection(pre) as any);
+    return merged ? [merged] : pre;
+  } catch {
+    return pre;
+  }
+}
+
+function banRings(feature: any, bufferKm: number, tolerance: number): number[][][] {
+  try {
+    const simp = turf.simplify(feature, { tolerance, highQuality: false });
+    // Buffer outward after simplifying so coarse tolerances never clip border municipalities.
+    const padKm = bufferKm + Math.ceil(tolerance * 111);
     const buf =
-      bufferKm > 0
-        ? turf.buffer(pre, bufferKm, { units: 'kilometers', steps: 4 })
-        : pre;
-    const simp = turf.simplify((buf || pre) as any, {
-      tolerance,
-      highQuality: false,
-    });
-    const clean = turf.cleanCoords(turf.truncate(simp, { precision: 2 }));
+      padKm > 0
+        ? turf.buffer(simp, padKm, { units: 'kilometers', steps: 1 })
+        : simp;
+    const clean = turf.cleanCoords(turf.truncate((buf || simp) as any, { precision: 2 }));
     const geom: any = clean?.geometry;
     const candidates =
       geom?.type === 'Polygon'
@@ -64,7 +79,7 @@ function banRings(geometry: any, bufferKm: number, tolerance: number): number[][
   } catch {
     // Fall back to buffered envelope if simplification or cleanCoords collapses a ring.
   }
-  const fallback = envelopeRing(geometry, bufferKm);
+  const fallback = envelopeRing(feature, bufferKm);
   return fallback ? [fallback] : [];
 }
 
@@ -99,9 +114,10 @@ export function buildBanMunicipalitiesCqlFilter(
 
   const bufferKm = options.bufferKm ?? DEFAULT_BUFFER_KM;
   const maxLength = options.maxLength ?? DEFAULT_MAX_CQL_LENGTH;
+  const merged = mergePolygons(valid);
 
   for (const tolerance of SIMPLIFY_TOLERANCES) {
-    const cql = toCql(valid.flatMap((geom) => banRings(geom, bufferKm, tolerance)));
+    const cql = toCql(merged.flatMap((feat) => banRings(feat, bufferKm, tolerance)));
     if (cql && cql.length <= maxLength) {
       return cql;
     }
