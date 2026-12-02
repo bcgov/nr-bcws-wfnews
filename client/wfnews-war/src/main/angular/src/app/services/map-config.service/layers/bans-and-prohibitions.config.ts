@@ -6,7 +6,7 @@ export function BansAndProhibitionsLayerConfig(ls: layerSettings) {
     {
       type: 'wms',
       id: 'bans-and-prohibitions-cat1',
-      title: 'BC Wildfire Bans and Prohibitions - Category 1 (Campfires)',
+      title: 'Fire Prohibitions - Category 1 (Campfires)',
       serviceUrl: ls.openmapsBaseUrl,
       layerName:
         'pub:WHSE_LAND_AND_NATURAL_RESOURCE.PROT_BANS_AND_PROHIBITIONS_SP',
@@ -50,7 +50,7 @@ export function BansAndProhibitionsLayerConfig(ls: layerSettings) {
     {
       type: 'wms',
       id: 'bans-and-prohibitions-cat2',
-      title: 'BC Wildfire Bans and Prohibitions - Category 2',
+      title: 'Fire Prohibitions - Category 2',
       serviceUrl: ls.openmapsBaseUrl,
       layerName:
         'pub:WHSE_LAND_AND_NATURAL_RESOURCE.PROT_BANS_AND_PROHIBITIONS_SP',
@@ -94,7 +94,7 @@ export function BansAndProhibitionsLayerConfig(ls: layerSettings) {
     {
       type: 'wms',
       id: 'bans-and-prohibitions-cat3',
-      title: 'BC Wildfire Bans and Prohibitions - Category 3',
+      title: 'Fire Prohibitions - Category 3',
       serviceUrl: ls.openmapsBaseUrl,
       layerName:
         'pub:WHSE_LAND_AND_NATURAL_RESOURCE.PROT_BANS_AND_PROHIBITIONS_SP',
