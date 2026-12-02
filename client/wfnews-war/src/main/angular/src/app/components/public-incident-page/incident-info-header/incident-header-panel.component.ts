@@ -293,9 +293,14 @@ export class IncidentHeaderPanelComponent implements AfterViewInit, OnInit {
       layers.push(category('bans-cat1', cat1sld, prohibitionCategoryCqlFilter(1)));
     }
     if (layers.length > 0) {
-      layers.unshift(
-        prohibitionMunicipalitiesPreviewLayer(databcUrl, municipalitiesSld),
+      const muniLayer = await prohibitionMunicipalitiesPreviewLayer(
+        databcUrl,
+        municipalitiesSld,
+        this.banCategories,
       );
+      if (muniLayer) {
+        layers.unshift(muniLayer);
+      }
     }
     return layers;
   }

@@ -60,7 +60,7 @@ export class BansWidget implements OnInit, AfterViewInit {
         .get(BANS_MUNICIPALITIES_SLD_PATH, { responseType: 'text' })
         .toPromise(),
     ])
-      .then(([cat1sld, cat2sld, cat3sld, municipalitiesSld]) => {
+      .then(async ([cat1sld, cat2sld, cat3sld, municipalitiesSld]) => {
         // SMK's wms layer takes the SLD and the CQL filter, so each of the
         // three categories is a layer in the config.
         const category = (id: string, sldBody: string, where: string) => ({
@@ -79,11 +79,11 @@ export class BansWidget implements OnInit, AfterViewInit {
         return this.mapConfigService.getPreviewMapConfig({
           maxZoom: 10,
           layers: [
-            prohibitionMunicipalitiesPreviewLayer(databcUrl, municipalitiesSld),
+            await prohibitionMunicipalitiesPreviewLayer(databcUrl, municipalitiesSld),
             category('bans-cat3', cat3sld, prohibitionCategoryCqlFilter(3)),
             category('bans-cat2', cat2sld, prohibitionCategoryCqlFilter(2)),
             category('bans-cat1', cat1sld, prohibitionCategoryCqlFilter(1)),
-          ],
+          ].filter(Boolean),
         });
       })
       .then((cfg) => {

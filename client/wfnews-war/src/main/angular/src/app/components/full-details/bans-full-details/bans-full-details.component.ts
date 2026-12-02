@@ -122,9 +122,14 @@ export class BansFullDetailsComponent implements OnInit {
       layers.push(category('bans-cat1', cat1sld, prohibitionCategoryCqlFilter(1)));
     }
     if (layers.length > 0) {
-      layers.unshift(
-        prohibitionMunicipalitiesPreviewLayer(databcUrl, municipalitiesSld),
+      const muniLayer = await prohibitionMunicipalitiesPreviewLayer(
+        databcUrl,
+        municipalitiesSld,
+        { isCat1, isCat2, isCat3 },
       );
+      if (muniLayer) {
+        layers.unshift(muniLayer);
+      }
     }
 
     const cfg = await this.mapConfigService.getPreviewMapConfig({

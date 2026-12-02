@@ -1,9 +1,29 @@
 import { of } from 'rxjs';
-import { BANS_MUNICIPALITIES_SLD_PATH } from '@app/utils/prohibition-categories';
+import {
+  BANS_MUNICIPALITIES_SLD_PATH,
+  clearActiveBanFeaturesCache,
+} from '@app/utils/prohibition-categories';
 import { BansFullDetailsComponent } from './bans-full-details.component';
 
+const BAN_RING = [
+  [-123, 49],
+  [-122, 49],
+  [-122, 50],
+  [-123, 50],
+  [-123, 49],
+];
+
 describe('BansFullDetailsComponent', () => {
-  function createComponent(category: string | null) {
+  beforeEach(() => clearActiveBanFeaturesCache());
+  afterEach(() => clearActiveBanFeaturesCache());
+
+  function createComponent(category: string | null, features: any[] = []) {
+    spyOn(window, 'fetch').and.returnValue(
+      Promise.resolve({
+        ok: true,
+        json: () => Promise.resolve({ features }),
+      }) as any,
+    );
     const getPreviewMapConfig = jasmine
       .createSpy('getPreviewMapConfig')
       .and.callFake((opt: any) => Promise.resolve(opt));
@@ -42,8 +62,10 @@ describe('BansFullDetailsComponent', () => {
   }
 
   it('places bans-and-prohibitions-municipalities at index 0 before active category layers', async () => {
-    const { component, getPreviewMapConfig, httpGet } =
-      createComponent('Category 1,3');
+    const { component, getPreviewMapConfig, httpGet } = createComponent(
+      'Category 1,3',
+      [{ properties: { CATEGORY: 'Category 1' }, geometry: { type: 'Polygon', coordinates: [BAN_RING] } }],
+    );
 
     await component.initMap();
 
@@ -56,14 +78,15 @@ describe('BansFullDetailsComponent', () => {
       'bans-cat3',
       'bans-cat1',
     ]);
+    expect(layers[0].where).toMatch(/^INTERSECTS\(SHAPE,SRID=4326;POLYGON\(/);
   });
 
-  it('omits bans-and-prohibitions-municipalities when no category 1, 2, or 3 applies', async () => {
-    const { component, getPreviewMapConfig } = createComponent('');
+  it('omits bans-and-prohibitions-municipalities when no active bans match or no category applies', async () => {
+    const { component, getPreviewMapConfig } = createComponent('Category 1', []);
 
     await component.initMap();
 
     const { layers } = getPreviewMapConfig.calls.mostRecent().args[0];
-    expect(layers).toEqual([]);
+    expect(layers.map((l: any) => l.id)).toEqual(['bans-cat1']);
   });
 });

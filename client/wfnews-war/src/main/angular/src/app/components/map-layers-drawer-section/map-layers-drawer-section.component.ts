@@ -230,10 +230,6 @@ export class MapLayersDrawerSectionComponent implements OnChanges {
         itemId: 'bans-and-prohibitions-highlight',
         visible: this.bansAndProhibitions,
       },
-      {
-        itemId: 'bans-and-prohibitions-municipalities',
-        visible: this.bansAndProhibitions,
-      },
       { itemId: 'clab-indian-reserves', visible: this.indianReserves },
       {
         itemId: 'closed-recreation-sites',

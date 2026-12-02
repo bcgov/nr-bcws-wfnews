@@ -1,5 +1,6 @@
 import { UntypedFormControl } from '@angular/forms';
 import { Preferences } from '@capacitor/preferences';
+import { clearActiveBanFeaturesCache } from '@app/utils/prohibition-categories';
 import { ActiveWildfireMapComponent } from './active-wildfire-map.component';
 
 const POSITION = { coords: { latitude: 48.4, longitude: -123.4 } };
@@ -100,14 +101,14 @@ describe('ActiveWildfireMapComponent onSelectLayer', () => {
     spyOn(Preferences, 'set').and.returnValue(Promise.resolve());
   });
 
-  it('shows bans-and-prohibitions-municipalities with bans-and-prohibitions', async () => {
+  it('defers bans-and-prohibitions-municipalities visibility to active-ban sync while turning on cat1/2/3', async () => {
     const { c, setDisplayContextItemsVisible } = mapForLayerSelection();
 
     c.onSelectLayer('bans-and-prohibitions');
     await c.smkApiReady;
 
     const layers = setDisplayContextItemsVisible.calls.mostRecent().args;
-    expect(layers).toContain({ itemId: 'bans-and-prohibitions-municipalities', visible: true });
+    expect(layers).toContain({ itemId: 'bans-and-prohibitions-municipalities', visible: false });
     expect(layers).toContain({ itemId: 'abms-municipalities', visible: false });
     expect(layers).toContain({ itemId: 'bans-and-prohibitions-cat1', visible: true });
     expect(layers).toContain({ itemId: 'bans-and-prohibitions-cat2', visible: true });
@@ -127,7 +128,33 @@ describe('ActiveWildfireMapComponent onSelectLayer', () => {
 });
 
 describe('ActiveWildfireMapComponent initMap bans municipalities sync', () => {
-  it('syncs bans-and-prohibitions-municipalities with cat1/2/3 visibility without touching abms-municipalities', () => {
+  const BAN_RING = [
+    [-119.6, 49.8],
+    [-119.3, 49.8],
+    [-119.3, 50.0],
+    [-119.6, 50.0],
+    [-119.6, 49.8],
+  ];
+
+  beforeEach(() => clearActiveBanFeaturesCache());
+  afterEach(() => clearActiveBanFeaturesCache());
+
+  it('syncs bans-and-prohibitions-municipalities with cat1/2/3 visibility without touching abms-municipalities', async () => {
+    spyOn(window, 'fetch').and.returnValue(
+      Promise.resolve({
+        ok: true,
+        json: () =>
+          Promise.resolve({
+            features: [
+              {
+                properties: { CATEGORY: 'Category 2' },
+                geometry: { type: 'Polygon', coordinates: [BAN_RING] },
+              },
+            ],
+          }),
+      }) as any,
+    );
+
     const visible: Record<string, boolean> = {};
     let onVisibilityChanged: (() => void) | undefined;
     const setItemVisible = jasmine
@@ -135,11 +162,18 @@ describe('ActiveWildfireMapComponent initMap bans municipalities sync', () => {
       .and.callFake((id: string, value: boolean) => {
         visible[id] = value;
       });
+    const muniLayer = {
+      config: { serviceUrl: 'https://openmaps.test/wms', params: {} as Record<string, any> },
+      setParams: jasmine.createSpy('setParams').and.callFake((p: Record<string, any>) => {
+        muniLayer.config.params = { ...muniLayer.config.params, ...p };
+      }),
+    };
     const smk = {
       $viewer: {
         changedLayerVisibility: (cb: () => void) => {
           onVisibilityChanged = cb;
         },
+        layerId: { 'bans-and-prohibitions-municipalities': muniLayer },
         displayContext: {
           layers: {
             isItemVisible: (id: string) => Boolean(visible[id]),
@@ -158,20 +192,25 @@ describe('ActiveWildfireMapComponent initMap bans municipalities sync', () => {
     c.initMap(smk);
     expect(onVisibilityChanged).toBeDefined();
 
-    // Turning on cat2 enables bans-and-prohibitions-municipalities, leaving abms-municipalities untouched
+    // Turning on cat2 sets cql_filter and enables bans-and-prohibitions-municipalities
     visible['bans-and-prohibitions-cat2'] = true;
     onVisibilityChanged();
+    await new Promise((r) => setTimeout(r));
     expect(setItemVisible).toHaveBeenCalledTimes(1);
     expect(setItemVisible).toHaveBeenCalledWith('bans-and-prohibitions-municipalities', true);
+    expect(muniLayer.config.params.cql_filter).toMatch(/^INTERSECTS\(SHAPE,SRID=4326;POLYGON\(/);
     expect(visible['abms-municipalities']).toBeUndefined();
 
-    // Firing again while already in sync does not call setItemVisible again
+    // Firing again while already in sync does not call setItemVisible or setParams again
     onVisibilityChanged();
+    await new Promise((r) => setTimeout(r));
     expect(setItemVisible).toHaveBeenCalledTimes(1);
+    expect(muniLayer.setParams).toHaveBeenCalledTimes(1);
 
     // Turning off cat2 disables bans-and-prohibitions-municipalities
     visible['bans-and-prohibitions-cat2'] = false;
     onVisibilityChanged();
+    await new Promise((r) => setTimeout(r));
     expect(setItemVisible).toHaveBeenCalledTimes(2);
     expect(setItemVisible).toHaveBeenCalledWith('bans-and-prohibitions-municipalities', false);
   });

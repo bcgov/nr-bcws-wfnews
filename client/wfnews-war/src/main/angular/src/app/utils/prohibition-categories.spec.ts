@@ -1,10 +1,29 @@
 import {
   BANS_MUNICIPALITIES_SLD_PATH,
+  clearActiveBanFeaturesCache,
   compactSld,
+  getBanMunicipalitiesCqlFilter,
   parseProhibitionCategories,
   prohibitionCategoryCqlFilter,
   prohibitionMunicipalitiesPreviewLayer,
+  syncBanMunicipalitiesLayer,
 } from './prohibition-categories';
+
+const KELOWNA_RING = [
+  [-119.6, 49.8],
+  [-119.3, 49.8],
+  [-119.3, 50.0],
+  [-119.6, 50.0],
+  [-119.6, 49.8],
+];
+
+const KAMLOOPS_RING = [
+  [-120.5, 50.6],
+  [-120.2, 50.6],
+  [-120.2, 50.8],
+  [-120.5, 50.8],
+  [-120.5, 50.6],
+];
 
 describe('prohibition-categories', () => {
   describe('parseProhibitionCategories', () => {
@@ -144,28 +163,141 @@ describe('prohibition-categories', () => {
     });
   });
 
-  describe('prohibitionMunicipalitiesPreviewLayer', () => {
-    it('builds the non-queryable municipalities overlay with compacted SLD', () => {
+  describe('prohibitionMunicipalitiesPreviewLayer and spatial ban filtering', () => {
+    beforeEach(() => {
+      clearActiveBanFeaturesCache();
+    });
+
+    afterEach(() => {
+      clearActiveBanFeaturesCache();
+    });
+
+    it('builds the non-queryable municipalities overlay with compacted SLD and CQL filter when active bans match', async () => {
       expect(BANS_MUNICIPALITIES_SLD_PATH).toBe(
         'assets/js/smk/bans-and-prohibitions-municipalities.sld',
       );
-      const layer = prohibitionMunicipalitiesPreviewLayer(
+      spyOn(window, 'fetch').and.returnValue(
+        Promise.resolve({
+          ok: true,
+          json: () =>
+            Promise.resolve({
+              features: [
+                {
+                  properties: { CATEGORY: 'Category 1' },
+                  geometry: { type: 'Polygon', coordinates: [KELOWNA_RING] },
+                },
+                {
+                  properties: { CATEGORY: 'Category 4' },
+                  geometry: { type: 'Polygon', coordinates: [KAMLOOPS_RING] },
+                },
+              ],
+            }),
+        }) as any,
+      );
+
+      expect(
+        await getBanMunicipalitiesCqlFilter('https://openmaps.example/wms', {
+          isCat1: false,
+          isCat2: true,
+          isCat3: false,
+        }),
+      ).toBeNull();
+
+      const layer = (await prohibitionMunicipalitiesPreviewLayer(
         'https://openmaps.example/wms',
         '<StyledLayerDescriptor version="1.0.0">\n\t<NamedLayer />\n</StyledLayerDescriptor>',
-      ) as any;
+      )) as any;
 
-      expect(layer).toEqual({
-        type: 'wms',
-        id: 'bans-and-prohibitions-municipalities',
-        title: 'Municipalities',
-        serviceUrl: 'https://openmaps.example/wms',
-        layerName: 'pub:WHSE_LEGAL_ADMIN_BOUNDARIES.ABMS_MUNICIPALITIES_SP',
-        version: '1.1.1',
-        sld: '<StyledLayerDescriptor version="1.0.0"><NamedLayer /></StyledLayerDescriptor>',
-        isQueryable: false,
-        isVisible: true,
-      });
+      expect(layer.type).toBe('wms');
+      expect(layer.id).toBe('bans-and-prohibitions-municipalities');
+      expect(layer.title).toBe('Municipalities');
+      expect(layer.serviceUrl).toBe('https://openmaps.example/wms');
+      expect(layer.layerName).toBe(
+        'pub:WHSE_LEGAL_ADMIN_BOUNDARIES.ABMS_MUNICIPALITIES_SP',
+      );
+      expect(layer.version).toBe('1.1.1');
+      expect(layer.sld).toBe(
+        '<StyledLayerDescriptor version="1.0.0"><NamedLayer /></StyledLayerDescriptor>',
+      );
+      expect(layer.isQueryable).toBe(false);
+      expect(layer.isVisible).toBe(true);
       expect(layer.opacity).toBeUndefined();
+      expect(layer.where).toMatch(/^INTERSECTS\(SHAPE,SRID=4326;POLYGON\(/);
+    });
+
+    it('returns null from prohibitionMunicipalitiesPreviewLayer when no active bans exist', async () => {
+      spyOn(window, 'fetch').and.returnValue(
+        Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({ features: [] }),
+        }) as any,
+      );
+
+      const layer = await prohibitionMunicipalitiesPreviewLayer(
+        'https://openmaps.example/wms',
+        '<StyledLayerDescriptor version="1.0.0" />',
+      );
+      expect(layer).toBeNull();
+    });
+
+    it('syncs cql_filter and visibility on the main map when ban categories toggle', async () => {
+      spyOn(window, 'fetch').and.returnValue(
+        Promise.resolve({
+          ok: true,
+          json: () =>
+            Promise.resolve({
+              features: [
+                {
+                  properties: { CATEGORY: 'Category 2' },
+                  geometry: { type: 'Polygon', coordinates: [KELOWNA_RING] },
+                },
+              ],
+            }),
+        }) as any,
+      );
+
+      const visible: Record<string, boolean> = {};
+      let onVisibilityChanged: (() => void) | undefined;
+      const setItemVisible = jasmine
+        .createSpy('setItemVisible')
+        .and.callFake((id: string, value: boolean) => {
+          visible[id] = value;
+        });
+      const muniLayer = {
+        config: { serviceUrl: 'https://openmaps.test/wms', params: {} as Record<string, any> },
+        setParams: jasmine.createSpy('setParams').and.callFake((p: Record<string, any>) => {
+          muniLayer.config.params = { ...muniLayer.config.params, ...p };
+        }),
+      };
+      const smk = {
+        $viewer: {
+          changedLayerVisibility: (cb: () => void) => {
+            onVisibilityChanged = cb;
+          },
+          layerId: { 'bans-and-prohibitions-municipalities': muniLayer },
+          displayContext: {
+            layers: {
+              isItemVisible: (id: string) => Boolean(visible[id]),
+              setItemVisible,
+            },
+          },
+        },
+      };
+
+      syncBanMunicipalitiesLayer(smk);
+
+      visible['bans-and-prohibitions-cat2'] = true;
+      onVisibilityChanged();
+      await new Promise((r) => setTimeout(r));
+
+      expect(muniLayer.setParams).toHaveBeenCalledTimes(1);
+      expect(muniLayer.config.params.cql_filter).toMatch(/^INTERSECTS\(SHAPE,SRID=4326;POLYGON\(/);
+      expect(setItemVisible).toHaveBeenCalledWith('bans-and-prohibitions-municipalities', true);
+
+      visible['bans-and-prohibitions-cat2'] = false;
+      onVisibilityChanged();
+      await new Promise((r) => setTimeout(r));
+      expect(setItemVisible).toHaveBeenCalledWith('bans-and-prohibitions-municipalities', false);
     });
   });
 });
