@@ -1,9 +1,8 @@
 name: Deploy Dev
 
 on:
-  pull_request_target:
-    types:
-      - closed
+  # GitHub blocks pull_request_target on public repos; a merge is a push.
+  push:
     branches:
       - 'main'
       - 'release/**'
@@ -35,11 +34,8 @@ permissions:
   packages: write
   id-token: write
 
-# Closing a PR without a merge also fires pull_request_target, even from a fork.
-# Each job without needs checks for a merge; the rest skip with them.
 jobs:
   call-lambda-zip:
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.pull_request.merged }}
     uses: ./.github/workflows/lambda-zip.yml
     secrets: inherit
     with:
@@ -47,67 +43,59 @@ jobs:
       REGISTRY: ${{ vars.REGISTRY }}
 
   call-mvn-client:
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.pull_request.merged }}
     uses: ./.github/workflows/mvn-client.yml
     secrets: inherit
     with:
       ENVIRONMENT: DEV
-      TAG: ${{inputs.IMAGE_TAG || format( 'pr-{0}', github.event.pull_request.number) }}
+      TAG: ${{inputs.IMAGE_TAG || github.sha }}
 
   wfnews-api-server-build:
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.pull_request.merged }}
     uses: ./.github/workflows/mvn-server.yml
     secrets: inherit
     with:
       PROJECT_NAME: wfnews-api
       ENVIRONMENT: DEV
-      TAG: ${{inputs.IMAGE_TAG || format( 'pr-{0}', github.event.pull_request.number) }}
+      TAG: ${{inputs.IMAGE_TAG || github.sha }}
 
   wfone-notifications-api-server-build:
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.pull_request.merged }}
     uses: ./.github/workflows/mvn-server.yml
     secrets: inherit
     with:
       PROJECT_NAME: wfone-notifications-api
       ENVIRONMENT: DEV
-      TAG: ${{inputs.IMAGE_TAG || format( 'pr-{0}', github.event.pull_request.number) }}
+      TAG: ${{inputs.IMAGE_TAG || github.sha }}
 
   wfone-notification-push-api-server-build:
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.pull_request.merged }}
     uses: ./.github/workflows/mvn-server.yml
     secrets: inherit
     with:
       PROJECT_NAME: wfone-notification-push-api
       ENVIRONMENT: DEV
-      TAG: ${{inputs.IMAGE_TAG || format( 'pr-{0}', github.event.pull_request.number) }}
+      TAG: ${{inputs.IMAGE_TAG || github.sha }}
 
   wfss-pointid-api-server-build:
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.pull_request.merged }}
     uses: ./.github/workflows/mvn-server.yml
     secrets: inherit
     with:
       PROJECT_NAME: wfss-pointid-api
       ENVIRONMENT: DEV
-      TAG: ${{inputs.IMAGE_TAG || format( 'pr-{0}', github.event.pull_request.number) }}
+      TAG: ${{inputs.IMAGE_TAG || github.sha }}
 
   liquibase-build:
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.pull_request.merged }}
     uses: ./.github/workflows/liquibase.yml
     secrets: inherit
     with:
       ENVIRONMENT: DEV
-      TAG: ${{inputs.IMAGE_TAG || format( 'pr-{0}', github.event.pull_request.number) }}
+      TAG: ${{inputs.IMAGE_TAG || github.sha }}
 
   nginx-build:
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.pull_request.merged }}
     uses: ./.github/workflows/nginx.yml
     secrets: inherit
     with:
       ENVIRONMENT: DEV
-      TAG: ${{inputs.IMAGE_TAG || format( 'pr-{0}', github.event.pull_request.number) }}
+      TAG: ${{inputs.IMAGE_TAG || github.sha }}
 
   sanitize-tag:
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.pull_request.merged }}
     runs-on: ubuntu-latest
     outputs:
       image-tag-sanitized: ${{ steps.sanitize.outputs.tag }}
@@ -115,7 +103,7 @@ jobs:
       - name: Sanitize tag
         id: sanitize
         run: |
-          TAG="${{ inputs.IMAGE_TAG || format('pr-{0}', github.event.pull_request.number) }}"
+          TAG="${{ inputs.IMAGE_TAG || github.sha }}"
           if [ "$TAG" == "latest" ] || [ -z "$TAG" ]; then
             TAG=$(echo ${{ github.sha }} | cut -c1-7)
           elif [ ${#TAG} -ge 40 ]; then
@@ -145,14 +133,14 @@ jobs:
   # Build the Angular mobile bundle once; the iOS and Android jobs below
   # consume the same artifact instead of each running their own ng build.
   mobile-web-build:
-    if: ${{ github.event.pull_request.merged || (github.event_name == 'workflow_dispatch' && inputs.SKIP_MOBILE != true) }}
+    if: ${{ github.event_name == 'push' || inputs.SKIP_MOBILE != true }}
     uses: ./.github/workflows/mobile-web-build.yml
     with:
       build_environment: DEV
     secrets: inherit
 
   ios-deploy:
-    if: ${{ github.event_name == 'pull_request_target' || inputs.SKIP_MOBILE != true }}
+    if: ${{ github.event_name == 'push' || inputs.SKIP_MOBILE != true }}
     uses: ./.github/workflows/ios.yml
     needs: [call-mvn-client, mobile-web-build]
     with:
@@ -163,7 +151,7 @@ jobs:
     secrets: inherit
 
   android-deploy:
-    if: ${{ github.event_name == 'pull_request_target' || inputs.SKIP_MOBILE != true }}
+    if: ${{ github.event_name == 'push' || inputs.SKIP_MOBILE != true }}
     uses: ./.github/workflows/android.yml
     needs: [call-mvn-client, mobile-web-build]
     with:
