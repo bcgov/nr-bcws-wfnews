@@ -114,29 +114,40 @@ export async function getBanMunicipalitiesFeatureCollection(
 }
 
 /**
- * Builds the non-queryable Municipalities vector overlay layer for preview maps,
- * filtered on device to active bans matching `categories` (or returns `null` when none apply).
+ * Builds an empty, non-queryable Municipalities vector overlay layer for preview maps
+ * so the map initializes without waiting for WFS data.
  */
-export async function prohibitionMunicipalitiesPreviewLayer(
-  serviceUrl: string,
-  categories: ProhibitionCategories = ALL_PROHIBITION_CATEGORIES,
-) {
-  const data = await getBanMunicipalitiesFeatureCollection(
-    serviceUrl,
-    categories,
-  );
-  if (!data) {
-    return null;
-  }
+export function prohibitionMunicipalitiesPreviewLayer() {
   return {
     type: 'vector',
     id: BANS_MUNICIPALITIES_LAYER_ID,
     title: 'Municipalities',
-    data,
+    data: { type: 'FeatureCollection', features: [] },
     style: BANS_MUNICIPALITIES_VECTOR_STYLE,
     isQueryable: false,
     isVisible: true,
   };
+}
+
+/**
+ * Loads an asynchronously resolved municipalities FeatureCollection into the
+ * preview map's SMK vector layer once ready.
+ */
+export function loadBanMunicipalities(
+  smk: any,
+  fc:
+    | Promise<{ type: 'FeatureCollection'; features: MunicipalityFeature[] } | null>
+    | null
+    | undefined,
+): void {
+  if (!fc) {
+    return;
+  }
+  fc.then((data) => {
+    if (data) {
+      smk?.$viewer?.layerId?.[BANS_MUNICIPALITIES_LAYER_ID]?.load?.(data);
+    }
+  }).catch(() => undefined);
 }
 
 /**

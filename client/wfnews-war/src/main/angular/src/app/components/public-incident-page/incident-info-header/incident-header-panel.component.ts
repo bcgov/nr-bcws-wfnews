@@ -24,6 +24,8 @@ import { boundsToExtent, drawNearbyIncidents, extentToParam, fireOfNote, stageDo
 import { pingMarker } from '@app/utils/map-markers';
 import {
   compactSld,
+  getBanMunicipalitiesFeatureCollection,
+  loadBanMunicipalities,
   parseProhibitionCategories,
   prohibitionCategoryCqlFilter,
   prohibitionMunicipalitiesPreviewLayer,
@@ -68,6 +70,7 @@ export class IncidentHeaderPanelComponent implements AfterViewInit, OnInit {
   private map: any;
   private mapLocation: number[];
   private banExtent: number[];
+  private banMunicipalities: ReturnType<typeof getBanMunicipalitiesFeatureCollection> | null = null;
 
   constructor(
     private appConfigService: AppConfigService,
@@ -247,6 +250,11 @@ export class IncidentHeaderPanelComponent implements AfterViewInit, OnInit {
 
   /** One WMS layer for each category the ban holds, each with its own SLD. */
   private async banLayers(databcUrl: string) {
+    this.banMunicipalities =
+      this.banCategories.isCat1 || this.banCategories.isCat2 || this.banCategories.isCat3
+        ? getBanMunicipalitiesFeatureCollection(databcUrl, this.banCategories)
+        : null;
+
     const [cat1sld, cat2sld, cat3sld, extent] = await Promise.all([
       this.http.get('assets/js/smk/bans-cat1.sld', { responseType: 'text' }).toPromise(),
       this.http.get('assets/js/smk/bans-cat2.sld', { responseType: 'text' }).toPromise(),
@@ -291,19 +299,14 @@ export class IncidentHeaderPanelComponent implements AfterViewInit, OnInit {
       layers.push(category('bans-cat1', cat1sld, prohibitionCategoryCqlFilter(1)));
     }
     if (layers.length > 0) {
-      const muniLayer = await prohibitionMunicipalitiesPreviewLayer(
-        databcUrl,
-        this.banCategories,
-      );
-      if (muniLayer) {
-        layers.unshift(muniLayer);
-      }
+      layers.unshift(prohibitionMunicipalitiesPreviewLayer());
     }
     return layers;
   }
 
   initMap(smk: any) {
     this.map = smk.$viewer.map;
+    loadBanMunicipalities(smk, this.banMunicipalities);
 
     if (this.incident && this.mapLocation) {
       const [lat, lon] = this.mapLocation;

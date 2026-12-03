@@ -26,8 +26,20 @@ describe('BansFullDetailsComponent', () => {
   beforeEach(() => clearBanMunicipalitiesCache());
   afterEach(() => clearBanMunicipalitiesCache());
 
-  function createComponent(category: string | null, banFeatures: any[] = []) {
-    spyOn(window, 'fetch').and.callFake((url: RequestInfo | URL) => {
+  function createComponent(
+    category: string | null,
+    banFeatures: any[] = [],
+    options: { deferFetch?: boolean } = {},
+  ) {
+    let releaseFetch: (() => void) | undefined;
+    const gate = options.deferFetch
+      ? new Promise<void>((resolve) => {
+          releaseFetch = resolve;
+        })
+      : Promise.resolve();
+
+    spyOn(window, 'fetch').and.callFake(async (url: RequestInfo | URL) => {
+      await gate;
       const text = String(url);
       const features = text.includes(encodeURIComponent(ACTIVE_BANS_TYPENAME))
         ? banFeatures
@@ -40,10 +52,10 @@ describe('BansFullDetailsComponent', () => {
             },
           ]
         : [];
-      return Promise.resolve({
+      return {
         ok: true,
         json: () => Promise.resolve({ features }),
-      }) as any;
+      } as any;
     });
     const getPreviewMapConfig = jasmine
       .createSpy('getPreviewMapConfig')
@@ -51,6 +63,7 @@ describe('BansFullDetailsComponent', () => {
     const httpGet = jasmine
       .createSpy('get')
       .and.callFake((url: string) => of(`<sld source="${url}" />`));
+    const load = jasmine.createSpy('load');
 
     const component: any = Object.create(BansFullDetailsComponent.prototype);
     Object.assign(component, {
@@ -72,21 +85,33 @@ describe('BansFullDetailsComponent', () => {
       mapConfigService: { getPreviewMapConfig },
       fullDetailsMap: {
         setConfig: () => {},
-        smk$: of({ $viewer: { map: {} } }),
+        smk$: of({
+          $viewer: {
+            map: {},
+            layerId: { 'bans-and-prohibitions-municipalities': { load } },
+          },
+        }),
       },
       publishedIncidentService: {
         fetchPublishedIncidentsList: () => of({ collection: [] }),
       },
       cdr: { detectChanges: () => {} },
     });
-    return { component, getPreviewMapConfig, httpGet };
+    return { component, getPreviewMapConfig, httpGet, load, releaseFetch };
   }
 
-  it('places bans-and-prohibitions-municipalities vector layer at index 0 before active category layers', async () => {
-    const { component, getPreviewMapConfig, httpGet } = createComponent(
-      'Category 1,3',
-      [{ properties: { CATEGORY: 'Category 1' }, geometry: { type: 'Polygon', coordinates: [BAN_RING] } }],
-    );
+  it('configures an empty vector layer without waiting for WFS and loads municipalities after smk$ emits', async () => {
+    const { component, getPreviewMapConfig, httpGet, load, releaseFetch } =
+      createComponent(
+        'Category 1,3',
+        [
+          {
+            properties: { CATEGORY: 'Category 1' },
+            geometry: { type: 'Polygon', coordinates: [BAN_RING] },
+          },
+        ],
+        { deferFetch: true },
+      );
 
     await component.initMap();
 
@@ -101,17 +126,27 @@ describe('BansFullDetailsComponent', () => {
       'bans-cat1',
     ]);
     expect(layers[0].type).toBe('vector');
-    expect(layers[0].data.features.map((f: any) => f.properties.ADMIN_AREA_NAME)).toEqual([
-      'City of Maple Ridge',
-    ]);
+    expect(layers[0].data).toEqual({ type: 'FeatureCollection', features: [] });
+    expect(load).not.toHaveBeenCalled();
+
+    releaseFetch();
+    await new Promise((r) => setTimeout(r));
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(
+      load.calls.mostRecent().args[0].features.map(
+        (f: any) => f.properties.ADMIN_AREA_NAME,
+      ),
+    ).toEqual(['City of Maple Ridge']);
   });
 
-  it('omits bans-and-prohibitions-municipalities when no active bans match or no category applies', async () => {
-    const { component, getPreviewMapConfig } = createComponent('Category 1', []);
+  it('omits bans-and-prohibitions-municipalities and skips WFS when no category applies', async () => {
+    const { component, getPreviewMapConfig, load } = createComponent(null, []);
 
     await component.initMap();
+    await new Promise((r) => setTimeout(r));
 
     const { layers } = getPreviewMapConfig.calls.mostRecent().args[0];
-    expect(layers.map((l: any) => l.id)).toEqual(['bans-cat1']);
+    expect(layers).toEqual([]);
+    expect(load).not.toHaveBeenCalled();
   });
 });

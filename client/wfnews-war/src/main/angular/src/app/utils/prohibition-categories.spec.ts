@@ -7,6 +7,7 @@ import {
   clearBanMunicipalitiesCache,
   compactSld,
   getBanMunicipalitiesFeatureCollection,
+  loadBanMunicipalities,
   parseProhibitionCategories,
   prohibitionCategoryCqlFilter,
   prohibitionMunicipalitiesPreviewLayer,
@@ -226,7 +227,19 @@ describe('prohibition-categories', () => {
       clearBanMunicipalitiesCache();
     });
 
-    it('builds the non-queryable municipalities vector overlay filtered on device to matching active bans', async () => {
+    it('returns an empty non-queryable vector overlay synchronously from prohibitionMunicipalitiesPreviewLayer', () => {
+      const layer = prohibitionMunicipalitiesPreviewLayer();
+
+      expect(layer.type).toBe('vector');
+      expect(layer.id).toBe('bans-and-prohibitions-municipalities');
+      expect(layer.title).toBe('Municipalities');
+      expect(layer.style).toEqual(BANS_MUNICIPALITIES_VECTOR_STYLE);
+      expect(layer.isQueryable).toBe(false);
+      expect(layer.isVisible).toBe(true);
+      expect(layer.data).toEqual({ type: 'FeatureCollection', features: [] });
+    });
+
+    it('filters municipalities on device via getBanMunicipalitiesFeatureCollection and returns null when none match', async () => {
       mockWfsFetch([
         {
           properties: { CATEGORY: 'Category 1' },
@@ -246,29 +259,32 @@ describe('prohibition-categories', () => {
         }),
       ).toBeNull();
 
-      const layer = (await prohibitionMunicipalitiesPreviewLayer(
-        'https://openmaps.example/wms',
-      )) as any;
-
-      expect(layer.type).toBe('vector');
-      expect(layer.id).toBe('bans-and-prohibitions-municipalities');
-      expect(layer.title).toBe('Municipalities');
-      expect(layer.style).toEqual(BANS_MUNICIPALITIES_VECTOR_STYLE);
-      expect(layer.isQueryable).toBe(false);
-      expect(layer.isVisible).toBe(true);
-      expect(layer.data.type).toBe('FeatureCollection');
-      expect(layer.data.features.map((f: any) => f.properties.ADMIN_AREA_NAME)).toEqual([
+      const fc = await getBanMunicipalitiesFeatureCollection('https://openmaps.example/wms');
+      expect(fc.type).toBe('FeatureCollection');
+      expect(fc.features.map((f: any) => f.properties.ADMIN_AREA_NAME)).toEqual([
         'City of Kelowna',
       ]);
     });
 
-    it('returns null from prohibitionMunicipalitiesPreviewLayer when no active bans exist', async () => {
-      mockWfsFetch([]);
+    it('loads resolved FeatureCollection in loadBanMunicipalities and ignores null or rejected promises', async () => {
+      const load = jasmine.createSpy('load');
+      const smk = {
+        $viewer: {
+          layerId: { 'bans-and-prohibitions-municipalities': { load } },
+        },
+      };
 
-      const layer = await prohibitionMunicipalitiesPreviewLayer(
-        'https://openmaps.example/wms',
-      );
-      expect(layer).toBeNull();
+      const fc = { type: 'FeatureCollection' as const, features: [KELOWNA_MUNI as any] };
+      loadBanMunicipalities(smk, Promise.resolve(fc));
+      await new Promise((r) => setTimeout(r));
+      expect(load).toHaveBeenCalledTimes(1);
+      expect(load).toHaveBeenCalledWith(fc);
+
+      loadBanMunicipalities(smk, Promise.resolve(null));
+      loadBanMunicipalities(smk, null);
+      loadBanMunicipalities(smk, Promise.reject(new Error('boom')));
+      await new Promise((r) => setTimeout(r));
+      expect(load).toHaveBeenCalledTimes(1);
     });
 
     it('syncs vector data and visibility on the main map when ban categories toggle', async () => {

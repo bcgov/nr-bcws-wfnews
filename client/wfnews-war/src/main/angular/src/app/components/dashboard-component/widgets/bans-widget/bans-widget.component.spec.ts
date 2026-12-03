@@ -29,8 +29,19 @@ describe('BansWidget', () => {
   beforeEach(() => clearBanMunicipalitiesCache());
   afterEach(() => clearBanMunicipalitiesCache());
 
-  function setupWidget(banFeatures: any[]) {
-    spyOn(window, 'fetch').and.callFake((url: RequestInfo | URL) => {
+  function setupWidget(
+    banFeatures: any[],
+    options: { deferFetch?: boolean } = {},
+  ) {
+    let releaseFetch: (() => void) | undefined;
+    const gate = options.deferFetch
+      ? new Promise<void>((resolve) => {
+          releaseFetch = resolve;
+        })
+      : Promise.resolve();
+
+    spyOn(window, 'fetch').and.callFake(async (url: RequestInfo | URL) => {
+      await gate;
       const text = String(url);
       const features = text.includes(encodeURIComponent(ACTIVE_BANS_TYPENAME))
         ? banFeatures
@@ -43,10 +54,10 @@ describe('BansWidget', () => {
             },
           ]
         : [];
-      return Promise.resolve({
+      return {
         ok: true,
         json: () => Promise.resolve({ features }),
-      }) as any;
+      } as any;
     });
     const getPreviewMapConfig = jasmine
       .createSpy('getPreviewMapConfig')
@@ -66,16 +77,19 @@ describe('BansWidget', () => {
       mapConfigService: { getPreviewMapConfig },
       cdr: { detectChanges: () => {} },
     });
-    return { widget, getPreviewMapConfig, httpGet };
+    return { widget, getPreviewMapConfig, httpGet, releaseFetch };
   }
 
-  it('places bans-and-prohibitions-municipalities vector layer first in preview layers above ban categories', async () => {
-    const { widget, getPreviewMapConfig, httpGet } = setupWidget([
-      {
-        properties: { CATEGORY: 'Category 1' },
-        geometry: { type: 'Polygon', coordinates: [BAN_RING] },
-      },
-    ]);
+  it('builds the preview map without waiting for WFS and loads municipalities in initMap', async () => {
+    const { widget, getPreviewMapConfig, httpGet, releaseFetch } = setupWidget(
+      [
+        {
+          properties: { CATEGORY: 'Category 1' },
+          geometry: { type: 'Polygon', coordinates: [BAN_RING] },
+        },
+      ],
+      { deferFetch: true },
+    );
 
     widget.ngAfterViewInit();
     await new Promise((r) => setTimeout(r));
@@ -85,6 +99,7 @@ describe('BansWidget', () => {
       jasmine.anything(),
     );
     expect(getPreviewMapConfig).toHaveBeenCalledTimes(1);
+    expect(widget.startupComplete).toBe(true);
 
     const { layers } = getPreviewMapConfig.calls.mostRecent().args[0];
     expect(layers.map((l: any) => l.id)).toEqual([
@@ -96,13 +111,28 @@ describe('BansWidget', () => {
     expect(layers[0].type).toBe('vector');
     expect(layers[0].isQueryable).toBe(false);
     expect(layers[0].style).toEqual(BANS_MUNICIPALITIES_VECTOR_STYLE);
-    expect(layers[0].data.features.map((f: any) => f.properties.ADMIN_AREA_NAME)).toEqual([
-      'City of Kelowna',
-    ]);
-    expect(widget.startupComplete).toBe(true);
+    expect(layers[0].data).toEqual({ type: 'FeatureCollection', features: [] });
+
+    const load = jasmine.createSpy('load');
+    widget.initMap({
+      $viewer: {
+        map: {},
+        layerId: { 'bans-and-prohibitions-municipalities': { load } },
+      },
+    });
+    expect(load).not.toHaveBeenCalled();
+
+    releaseFetch();
+    await new Promise((r) => setTimeout(r));
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(
+      load.calls.mostRecent().args[0].features.map(
+        (f: any) => f.properties.ADMIN_AREA_NAME,
+      ),
+    ).toEqual(['City of Kelowna']);
   });
 
-  it('omits bans-and-prohibitions-municipalities when no active bans exist', async () => {
+  it('keeps the empty vector layer and does not call load when no active bans exist', async () => {
     const { widget, getPreviewMapConfig } = setupWidget([]);
 
     widget.ngAfterViewInit();
@@ -110,9 +140,20 @@ describe('BansWidget', () => {
 
     const { layers } = getPreviewMapConfig.calls.mostRecent().args[0];
     expect(layers.map((l: any) => l.id)).toEqual([
+      'bans-and-prohibitions-municipalities',
       'bans-cat3',
       'bans-cat2',
       'bans-cat1',
     ]);
+
+    const load = jasmine.createSpy('load');
+    widget.initMap({
+      $viewer: {
+        map: {},
+        layerId: { 'bans-and-prohibitions-municipalities': { load } },
+      },
+    });
+    await new Promise((r) => setTimeout(r));
+    expect(load).not.toHaveBeenCalled();
   });
 });

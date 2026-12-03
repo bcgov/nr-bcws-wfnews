@@ -33,25 +33,36 @@ describe('IncidentHeaderPanelComponent banLayers', () => {
       isCat3: boolean;
     },
     banFeatures: any[] = [],
+    options: { deferFetch?: boolean } = {},
   ) {
-    spyOn(window, 'fetch').and.callFake((url: RequestInfo | URL) => {
-      const text = String(url);
-      const features = text.includes(encodeURIComponent(ACTIVE_BANS_TYPENAME))
-        ? banFeatures
-        : text.includes(encodeURIComponent(MUNICIPALITIES_TYPENAME))
-        ? [
-            {
-              type: 'Feature',
-              properties: { ADMIN_AREA_NAME: 'City of Maple Ridge' },
-              geometry: { type: 'Polygon', coordinates: [MUNI_RING] },
-            },
-          ]
-        : [];
-      return Promise.resolve({
-        ok: true,
-        json: () => Promise.resolve({ features }),
-      }) as any;
-    });
+    let releaseFetch: (() => void) | undefined;
+    const gate = options.deferFetch
+      ? new Promise<void>((resolve) => {
+          releaseFetch = resolve;
+        })
+      : Promise.resolve();
+
+    const fetchSpy = spyOn(window, 'fetch').and.callFake(
+      async (url: RequestInfo | URL) => {
+        await gate;
+        const text = String(url);
+        const features = text.includes(encodeURIComponent(ACTIVE_BANS_TYPENAME))
+          ? banFeatures
+          : text.includes(encodeURIComponent(MUNICIPALITIES_TYPENAME))
+          ? [
+              {
+                type: 'Feature',
+                properties: { ADMIN_AREA_NAME: 'City of Maple Ridge' },
+                geometry: { type: 'Polygon', coordinates: [MUNI_RING] },
+              },
+            ]
+          : [];
+        return {
+          ok: true,
+          json: () => Promise.resolve({ features }),
+        } as any;
+      },
+    );
     const httpGet = jasmine
       .createSpy('get')
       .and.callFake((url: string) => of(`<sld source="${url}" />`));
@@ -61,17 +72,24 @@ describe('IncidentHeaderPanelComponent banLayers', () => {
       params: { eventNumber: '123' },
       banCategories,
       http: { get: httpGet },
+      cdr: { detectChanges: () => {} },
       agolService: {
         getBansAndProhibitionsById: () => of(null),
       },
     });
-    return { component, httpGet };
+    return { component, httpGet, fetchSpy, releaseFetch };
   }
 
-  it('places bans-and-prohibitions-municipalities vector layer at index 0 before active category layers', async () => {
-    const { component, httpGet } = createComponent(
+  it('returns an empty vector layer without waiting for WFS and loads municipalities in initMap', async () => {
+    const { component, httpGet, releaseFetch } = createComponent(
       { isCat1: true, isCat2: true, isCat3: false },
-      [{ properties: { CATEGORY: 'Category 2' }, geometry: { type: 'Polygon', coordinates: [BAN_RING] } }],
+      [
+        {
+          properties: { CATEGORY: 'Category 2' },
+          geometry: { type: 'Polygon', coordinates: [BAN_RING] },
+        },
+      ],
+      { deferFetch: true },
     );
 
     const layers = await component.banLayers('https://openmaps.example/wms');
@@ -86,13 +104,29 @@ describe('IncidentHeaderPanelComponent banLayers', () => {
       'bans-cat1',
     ]);
     expect(layers[0].type).toBe('vector');
-    expect(layers[0].data.features.map((f: any) => f.properties.ADMIN_AREA_NAME)).toEqual([
-      'City of Maple Ridge',
-    ]);
+    expect(layers[0].data).toEqual({ type: 'FeatureCollection', features: [] });
+
+    const load = jasmine.createSpy('load');
+    component.initMap({
+      $viewer: {
+        map: {},
+        layerId: { 'bans-and-prohibitions-municipalities': { load } },
+      },
+    });
+    expect(load).not.toHaveBeenCalled();
+
+    releaseFetch();
+    await new Promise((r) => setTimeout(r));
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(
+      load.calls.mostRecent().args[0].features.map(
+        (f: any) => f.properties.ADMIN_AREA_NAME,
+      ),
+    ).toEqual(['City of Maple Ridge']);
   });
 
-  it('omits bans-and-prohibitions-municipalities when no category applies', async () => {
-    const { component } = createComponent({
+  it('omits bans-and-prohibitions-municipalities and skips WFS when no category applies', async () => {
+    const { component, fetchSpy } = createComponent({
       isCat1: false,
       isCat2: false,
       isCat3: false,
@@ -101,5 +135,6 @@ describe('IncidentHeaderPanelComponent banLayers', () => {
     const layers = await component.banLayers('https://openmaps.example/wms');
 
     expect(layers).toEqual([]);
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 });
