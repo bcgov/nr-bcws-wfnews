@@ -2,15 +2,31 @@ import * as turf from '@turf/turf';
 
 export const ACTIVE_BANS_TYPENAME =
   'pub:WHSE_LAND_AND_NATURAL_RESOURCE.PROT_BANS_AND_PROHIBITIONS_SP';
+export const MUNICIPALITIES_TYPENAME =
+  'pub:WHSE_LEGAL_ADMIN_BOUNDARIES.ABMS_MUNICIPALITIES_SP';
 
 const DEFAULT_BUFFER_KM = 10;
-const DEFAULT_MAX_CQL_LENGTH = 1500;
-const SIMPLIFY_TOLERANCES = [0.05, 0.12, 0.25, 0.5];
+const INTERSECT_SIMPLIFY_TOLERANCE = 0.005;
+const SIMPLIFY_VERTEX_THRESHOLD = 200;
 
 export interface ActiveBanFeature {
   category: string | null;
   geometry: any;
 }
+
+export interface MunicipalityFeature {
+  type: 'Feature';
+  id?: string | number;
+  properties: Record<string, any>;
+  geometry: any;
+}
+
+interface PreparedGeometry {
+  bbox: number[];
+  prepared: any;
+}
+
+const preparedCache = new WeakMap<object, PreparedGeometry>();
 
 function isPolygonGeometry(geometry: any): boolean {
   return (
@@ -20,120 +36,160 @@ function isPolygonGeometry(geometry: any): boolean {
   );
 }
 
-function envelopeRing(geometryOrCollection: any, bufferKm: number): number[][] | null {
-  try {
-    const box = turf.bboxPolygon(turf.bbox(geometryOrCollection));
-    const padded =
-      bufferKm > 0
-        ? turf.buffer(box, bufferKm, { units: 'kilometers', steps: 2 })
-        : box;
-    return turf.truncate(turf.bboxPolygon(turf.bbox((padded || box) as any)), {
-      precision: 2,
-    }).geometry.coordinates[0];
-  } catch {
-    return null;
+function countVertices(coords: any): number {
+  if (!Array.isArray(coords)) {
+    return 0;
   }
+  if (typeof coords[0] === 'number') {
+    return 1;
+  }
+  let total = 0;
+  for (const item of coords) {
+    total += countVertices(item);
+  }
+  return total;
 }
 
-function mergePolygons(geometries: any[]): any[] {
-  const pre = geometries.map((geom) => {
-    const feature = turf.feature(geom);
+function hasValidRings(geometry: any): boolean {
+  if (!isPolygonGeometry(geometry)) {
+    return false;
+  }
+  if (geometry.type === 'Polygon') {
+    return Array.isArray(geometry.coordinates[0]) && geometry.coordinates[0].length >= 4;
+  }
+  return geometry.coordinates.some(
+    (poly: any) => Array.isArray(poly?.[0]) && poly[0].length >= 4,
+  );
+}
+
+function prepareForIntersect(geometry: any): PreparedGeometry {
+  const cached = preparedCache.get(geometry);
+  if (cached) {
+    return cached;
+  }
+
+  const feature = turf.feature(geometry);
+  const bbox = turf.bbox(feature);
+  let prepared = feature;
+
+  if (countVertices(geometry.coordinates) > SIMPLIFY_VERTEX_THRESHOLD) {
     try {
-      return turf.simplify(feature, { tolerance: 0.05, highQuality: false });
+      const simplified = turf.simplify(feature, {
+        tolerance: INTERSECT_SIMPLIFY_TOLERANCE,
+        highQuality: false,
+      });
+      if (hasValidRings(simplified?.geometry)) {
+        prepared = simplified;
+      }
     } catch {
-      return feature;
+      prepared = feature;
     }
-  });
-  if (pre.length <= 1) {
-    return pre;
   }
-  try {
-    const merged = turf.union(turf.featureCollection(pre) as any);
-    return merged ? [merged] : pre;
-  } catch {
-    return pre;
-  }
+
+  const entry = { bbox, prepared };
+  preparedCache.set(geometry, entry);
+  return entry;
 }
 
-function banRings(feature: any, bufferKm: number, tolerance: number): number[][][] {
-  try {
-    const simp = turf.simplify(feature, { tolerance, highQuality: false });
-    // Buffer outward after simplifying so coarse tolerances never clip border municipalities.
-    const padKm = bufferKm + Math.ceil(tolerance * 111);
-    const buf =
-      padKm > 0
-        ? turf.buffer(simp, padKm, { units: 'kilometers', steps: 1 })
-        : simp;
-    const clean = turf.cleanCoords(turf.truncate((buf || simp) as any, { precision: 2 }));
-    const geom: any = clean?.geometry;
-    const candidates =
-      geom?.type === 'Polygon'
-        ? [geom.coordinates?.[0]]
-        : geom?.type === 'MultiPolygon' && Array.isArray(geom.coordinates)
-        ? geom.coordinates.map((poly: any) => poly?.[0])
-        : [];
-    const rings = candidates.filter((ring: any) => Array.isArray(ring) && ring.length >= 4);
-    if (rings.length > 0) {
-      return rings;
-    }
-  } catch {
-    // Fall back to buffered envelope if simplification or cleanCoords collapses a ring.
-  }
-  const fallback = envelopeRing(feature, bufferKm);
-  return fallback ? [fallback] : [];
+function boxesOverlap(a: number[], b: number[], padDeg: number): boolean {
+  return (
+    a[0] <= b[2] + padDeg &&
+    a[2] >= b[0] - padDeg &&
+    a[1] <= b[3] + padDeg &&
+    a[3] >= b[1] - padDeg
+  );
 }
 
-function toCql(rings: number[][][]): string | null {
-  if (!rings.length) {
-    return null;
+function safeIntersects(a: any, b: any): boolean {
+  try {
+    return turf.booleanIntersects(a, b);
+  } catch {
+    return false;
   }
-  const ringText = (ring: number[][]) =>
-    `(${ring.map(([lon, lat]) => `${lon} ${lat}`).join(',')})`;
-
-  if (rings.length === 1) {
-    return `INTERSECTS(SHAPE,SRID=4326;POLYGON(${ringText(rings[0])}))`;
-  }
-  return `INTERSECTS(SHAPE,SRID=4326;MULTIPOLYGON(${rings
-    .map((ring) => `(${ringText(ring)})`)
-    .join(',')}))`;
 }
 
 /**
- * Builds a compact, WAF-safe single-predicate ECQL `INTERSECTS(SHAPE,...)` filter
- * covering the given active ban polygons buffered by `bufferKm` kilometres.
- * Returns `null` when no valid polygon geometries are provided.
+ * Selects municipalities intersecting or within `bufferKm` kilometres of any
+ * of the provided ban polygon geometries, returning the original full-detail
+ * municipality features.
  */
-export function buildBanMunicipalitiesCqlFilter(
-  geometries: any[],
-  options: { bufferKm?: number; maxLength?: number } = {},
-): string | null {
-  const valid = (geometries || []).filter(isPolygonGeometry);
-  if (!valid.length) {
-    return null;
+export function selectBanMunicipalities(
+  municipalities: MunicipalityFeature[],
+  banGeometries: any[],
+  options: { bufferKm?: number } = {},
+): MunicipalityFeature[] {
+  const validMunicipalities = (municipalities || []).filter((m) =>
+    isPolygonGeometry(m?.geometry),
+  );
+  const validBans = (banGeometries || []).filter(isPolygonGeometry);
+  if (!validMunicipalities.length || !validBans.length) {
+    return [];
   }
 
   const bufferKm = options.bufferKm ?? DEFAULT_BUFFER_KM;
-  const maxLength = options.maxLength ?? DEFAULT_MAX_CQL_LENGTH;
-  const merged = mergePolygons(valid);
+  const padDeg = bufferKm > 0 ? bufferKm / 50 : 0;
+  const preparedBans = validBans.map((geom) => prepareForIntersect(geom));
 
-  for (const tolerance of SIMPLIFY_TOLERANCES) {
-    const cql = toCql(merged.flatMap((feat) => banRings(feat, bufferKm, tolerance)));
-    if (cql && cql.length <= maxLength) {
-      return cql;
+  const selected: MunicipalityFeature[] = [];
+  for (const muni of validMunicipalities) {
+    const mPrep = prepareForIntersect(muni.geometry);
+    const candidates = preparedBans.filter((b) =>
+      boxesOverlap(mPrep.bbox, b.bbox, padDeg),
+    );
+    if (!candidates.length) {
+      continue;
+    }
+
+    if (candidates.some((b) => safeIntersects(mPrep.prepared, b.prepared))) {
+      selected.push(muni);
+      continue;
+    }
+
+    if (bufferKm > 0) {
+      let buffered: any = null;
+      try {
+        buffered = turf.buffer(mPrep.prepared, bufferKm, {
+          units: 'kilometers',
+          steps: 4,
+        });
+      } catch {
+        buffered = null;
+      }
+      if (
+        buffered &&
+        candidates.some((b) => safeIntersects(buffered, b.prepared))
+      ) {
+        selected.push(muni);
+      }
     }
   }
 
-  const combinedBox = envelopeRing(
-    turf.featureCollection(valid.map((geom) => turf.feature(geom))),
-    bufferKm,
-  );
-  return combinedBox ? toCql([combinedBox]) : null;
+  return selected;
 }
 
 let activeBansPromise: Promise<ActiveBanFeature[] | null> | null = null;
+let municipalitiesPromise: Promise<MunicipalityFeature[] | null> | null = null;
 
-export function clearActiveBanFeaturesCache(): void {
+export function clearBanMunicipalitiesCache(): void {
   activeBansPromise = null;
+  municipalitiesPromise = null;
+}
+
+function buildWfsFeatureUrl(
+  openmapsBaseUrl: string,
+  typename: string,
+  propertyName: string,
+): string {
+  const params = new URLSearchParams({
+    service: 'WFS',
+    version: '1.1.0',
+    request: 'GetFeature',
+    srsName: 'EPSG:4326',
+    typename,
+    outputformat: 'application/json',
+    propertyName,
+  });
+  return openmapsBaseUrl + (openmapsBaseUrl.includes('?') ? '&' : '?') + params;
 }
 
 /**
@@ -146,17 +202,11 @@ export function fetchActiveBanFeatures(
   if (!openmapsBaseUrl) {
     return Promise.resolve(null);
   }
-  const params = new URLSearchParams({
-    service: 'WFS',
-    version: '1.1.0',
-    request: 'GetFeature',
-    srsName: 'EPSG:4326',
-    typename: ACTIVE_BANS_TYPENAME,
-    outputformat: 'application/json',
-    propertyName: 'CATEGORY,SHAPE',
-  });
-  const url =
-    openmapsBaseUrl + (openmapsBaseUrl.includes('?') ? '&' : '?') + params;
+  const url = buildWfsFeatureUrl(
+    openmapsBaseUrl,
+    ACTIVE_BANS_TYPENAME,
+    'CATEGORY,SHAPE',
+  );
 
   activeBansPromise ??= fetch(url)
     .then((resp) => (resp.ok ? resp.json() : Promise.reject(resp.status)))
@@ -174,4 +224,42 @@ export function fetchActiveBanFeatures(
     });
 
   return activeBansPromise;
+}
+
+/**
+ * Fetches BC municipality polygons from OpenMaps WFS and caches the promise.
+ * Returns `null` on request failure so callers retry next time.
+ */
+export function fetchMunicipalityFeatures(
+  openmapsBaseUrl: string,
+): Promise<MunicipalityFeature[] | null> {
+  if (!openmapsBaseUrl) {
+    return Promise.resolve(null);
+  }
+  const url = buildWfsFeatureUrl(
+    openmapsBaseUrl,
+    MUNICIPALITIES_TYPENAME,
+    'ADMIN_AREA_NAME,SHAPE',
+  );
+
+  municipalitiesPromise ??= fetch(url)
+    .then((resp) => (resp.ok ? resp.json() : Promise.reject(resp.status)))
+    .then((data) =>
+      (data?.features || [])
+        .map(
+          (feature: any): MunicipalityFeature => ({
+            type: 'Feature',
+            ...(feature?.id !== undefined ? { id: feature.id } : {}),
+            properties: feature?.properties || {},
+            geometry: feature?.geometry,
+          }),
+        )
+        .filter((muni: MunicipalityFeature) => isPolygonGeometry(muni.geometry)),
+    )
+    .catch(() => {
+      municipalitiesPromise = null;
+      return null;
+    });
+
+  return municipalitiesPromise;
 }

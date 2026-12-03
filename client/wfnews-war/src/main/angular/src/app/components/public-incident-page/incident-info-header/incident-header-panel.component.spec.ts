@@ -1,8 +1,9 @@
 import { of } from 'rxjs';
 import {
-  BANS_MUNICIPALITIES_SLD_PATH,
-  clearActiveBanFeaturesCache,
-} from '@app/utils/prohibition-categories';
+  ACTIVE_BANS_TYPENAME,
+  MUNICIPALITIES_TYPENAME,
+} from '@app/utils/ban-municipalities-filter';
+import { clearBanMunicipalitiesCache } from '@app/utils/prohibition-categories';
 import { IncidentHeaderPanelComponent } from './incident-header-panel.component';
 
 const BAN_RING = [
@@ -13,9 +14,17 @@ const BAN_RING = [
   [-123, 49],
 ];
 
+const MUNI_RING = [
+  [-122.8, 49.2],
+  [-122.6, 49.2],
+  [-122.6, 49.4],
+  [-122.8, 49.4],
+  [-122.8, 49.2],
+];
+
 describe('IncidentHeaderPanelComponent banLayers', () => {
-  beforeEach(() => clearActiveBanFeaturesCache());
-  afterEach(() => clearActiveBanFeaturesCache());
+  beforeEach(() => clearBanMunicipalitiesCache());
+  afterEach(() => clearBanMunicipalitiesCache());
 
   function createComponent(
     banCategories: {
@@ -23,14 +32,26 @@ describe('IncidentHeaderPanelComponent banLayers', () => {
       isCat2: boolean;
       isCat3: boolean;
     },
-    features: any[] = [],
+    banFeatures: any[] = [],
   ) {
-    spyOn(window, 'fetch').and.returnValue(
-      Promise.resolve({
+    spyOn(window, 'fetch').and.callFake((url: RequestInfo | URL) => {
+      const text = String(url);
+      const features = text.includes(encodeURIComponent(ACTIVE_BANS_TYPENAME))
+        ? banFeatures
+        : text.includes(encodeURIComponent(MUNICIPALITIES_TYPENAME))
+        ? [
+            {
+              type: 'Feature',
+              properties: { ADMIN_AREA_NAME: 'City of Maple Ridge' },
+              geometry: { type: 'Polygon', coordinates: [MUNI_RING] },
+            },
+          ]
+        : [];
+      return Promise.resolve({
         ok: true,
         json: () => Promise.resolve({ features }),
-      }) as any,
-    );
+      }) as any;
+    });
     const httpGet = jasmine
       .createSpy('get')
       .and.callFake((url: string) => of(`<sld source="${url}" />`));
@@ -47,7 +68,7 @@ describe('IncidentHeaderPanelComponent banLayers', () => {
     return { component, httpGet };
   }
 
-  it('places bans-and-prohibitions-municipalities at index 0 before active category layers', async () => {
+  it('places bans-and-prohibitions-municipalities vector layer at index 0 before active category layers', async () => {
     const { component, httpGet } = createComponent(
       { isCat1: true, isCat2: true, isCat3: false },
       [{ properties: { CATEGORY: 'Category 2' }, geometry: { type: 'Polygon', coordinates: [BAN_RING] } }],
@@ -55,15 +76,19 @@ describe('IncidentHeaderPanelComponent banLayers', () => {
 
     const layers = await component.banLayers('https://openmaps.example/wms');
 
-    expect(httpGet).toHaveBeenCalledWith(BANS_MUNICIPALITIES_SLD_PATH, {
-      responseType: 'text',
-    });
+    expect(httpGet).not.toHaveBeenCalledWith(
+      jasmine.stringMatching(/bans-and-prohibitions-municipalities\.sld/),
+      jasmine.anything(),
+    );
     expect(layers.map((l: any) => l.id)).toEqual([
       'bans-and-prohibitions-municipalities',
       'bans-cat2',
       'bans-cat1',
     ]);
-    expect(layers[0].where).toMatch(/^INTERSECTS\(SHAPE,SRID=4326;POLYGON\(/);
+    expect(layers[0].type).toBe('vector');
+    expect(layers[0].data.features.map((f: any) => f.properties.ADMIN_AREA_NAME)).toEqual([
+      'City of Maple Ridge',
+    ]);
   });
 
   it('omits bans-and-prohibitions-municipalities when no category applies', async () => {

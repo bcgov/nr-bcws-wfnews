@@ -12,7 +12,6 @@ import { EventFeatureService } from '@app/services/event-feature.service';
 import { PublishedIncidentService } from '@app/services/published-incident-service';
 import { ResourcesRoutes, convertToDateYear, setDisplayColor } from '@app/utils';
 import {
-  BANS_MUNICIPALITIES_SLD_PATH,
   compactSld,
   parseProhibitionCategories,
   prohibitionCategoryCqlFilter,
@@ -81,13 +80,10 @@ export class BansFullDetailsComponent implements OnInit {
         .get('assets/js/smk/' + name, { responseType: 'text' })
         .toPromise();
 
-    const [cat1sld, cat2sld, cat3sld, municipalitiesSld, ban] = await Promise.all([
+    const [cat1sld, cat2sld, cat3sld, ban] = await Promise.all([
       sld('bans-cat1.sld'),
       sld('bans-cat2.sld'),
       sld('bans-cat3.sld'),
-      this.httpClient
-        .get(BANS_MUNICIPALITIES_SLD_PATH, { responseType: 'text' })
-        .toPromise(),
       this.eventFeatureService.getBan(this.id),
     ]);
 
@@ -124,7 +120,6 @@ export class BansFullDetailsComponent implements OnInit {
     if (layers.length > 0) {
       const muniLayer = await prohibitionMunicipalitiesPreviewLayer(
         databcUrl,
-        municipalitiesSld,
         { isCat1, isCat2, isCat3 },
       );
       if (muniLayer) {

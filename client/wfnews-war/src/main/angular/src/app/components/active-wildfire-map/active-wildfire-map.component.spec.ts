@@ -1,6 +1,10 @@
 import { UntypedFormControl } from '@angular/forms';
 import { Preferences } from '@capacitor/preferences';
-import { clearActiveBanFeaturesCache } from '@app/utils/prohibition-categories';
+import {
+  ACTIVE_BANS_TYPENAME,
+  MUNICIPALITIES_TYPENAME,
+} from '@app/utils/ban-municipalities-filter';
+import { clearBanMunicipalitiesCache } from '@app/utils/prohibition-categories';
 import { ActiveWildfireMapComponent } from './active-wildfire-map.component';
 
 const POSITION = { coords: { latitude: 48.4, longitude: -123.4 } };
@@ -136,24 +140,42 @@ describe('ActiveWildfireMapComponent initMap bans municipalities sync', () => {
     [-119.6, 49.8],
   ];
 
-  beforeEach(() => clearActiveBanFeaturesCache());
-  afterEach(() => clearActiveBanFeaturesCache());
+  const MUNI_RING = [
+    [-119.52, 49.86],
+    [-119.42, 49.86],
+    [-119.42, 49.94],
+    [-119.52, 49.94],
+    [-119.52, 49.86],
+  ];
+
+  beforeEach(() => clearBanMunicipalitiesCache());
+  afterEach(() => clearBanMunicipalitiesCache());
 
   it('syncs bans-and-prohibitions-municipalities with cat1/2/3 visibility without touching abms-municipalities', async () => {
-    spyOn(window, 'fetch').and.returnValue(
-      Promise.resolve({
+    spyOn(window, 'fetch').and.callFake((url: RequestInfo | URL) => {
+      const text = String(url);
+      const features = text.includes(encodeURIComponent(ACTIVE_BANS_TYPENAME))
+        ? [
+            {
+              properties: { CATEGORY: 'Category 2' },
+              geometry: { type: 'Polygon', coordinates: [BAN_RING] },
+            },
+          ]
+        : text.includes(encodeURIComponent(MUNICIPALITIES_TYPENAME))
+        ? [
+            {
+              type: 'Feature',
+              id: 'muni-1',
+              properties: { ADMIN_AREA_NAME: 'City of Kelowna' },
+              geometry: { type: 'Polygon', coordinates: [MUNI_RING] },
+            },
+          ]
+        : [];
+      return Promise.resolve({
         ok: true,
-        json: () =>
-          Promise.resolve({
-            features: [
-              {
-                properties: { CATEGORY: 'Category 2' },
-                geometry: { type: 'Polygon', coordinates: [BAN_RING] },
-              },
-            ],
-          }),
-      }) as any,
-    );
+        json: () => Promise.resolve({ features }),
+      }) as any;
+    });
 
     const visible: Record<string, boolean> = {};
     let onVisibilityChanged: (() => void) | undefined;
@@ -163,10 +185,9 @@ describe('ActiveWildfireMapComponent initMap bans municipalities sync', () => {
         visible[id] = value;
       });
     const muniLayer = {
-      config: { serviceUrl: 'https://openmaps.test/wms', params: {} as Record<string, any> },
-      setParams: jasmine.createSpy('setParams').and.callFake((p: Record<string, any>) => {
-        muniLayer.config.params = { ...muniLayer.config.params, ...p };
-      }),
+      config: { serviceUrl: 'https://openmaps.test/wms' },
+      load: jasmine.createSpy('load'),
+      clear: jasmine.createSpy('clear'),
     };
     const smk = {
       $viewer: {
@@ -192,25 +213,35 @@ describe('ActiveWildfireMapComponent initMap bans municipalities sync', () => {
     c.initMap(smk);
     expect(onVisibilityChanged).toBeDefined();
 
-    // Turning on cat2 sets cql_filter and enables bans-and-prohibitions-municipalities
+    // Turning on cat2 loads filtered vector features and enables bans-and-prohibitions-municipalities
     visible['bans-and-prohibitions-cat2'] = true;
     onVisibilityChanged();
     await new Promise((r) => setTimeout(r));
     expect(setItemVisible).toHaveBeenCalledTimes(1);
     expect(setItemVisible).toHaveBeenCalledWith('bans-and-prohibitions-municipalities', true);
-    expect(muniLayer.config.params.cql_filter).toMatch(/^INTERSECTS\(SHAPE,SRID=4326;POLYGON\(/);
+    expect(muniLayer.load).toHaveBeenCalledTimes(1);
+    expect(muniLayer.load.calls.mostRecent().args[0]).toEqual({
+      type: 'FeatureCollection',
+      features: [
+        jasmine.objectContaining({
+          id: 'muni-1',
+          properties: { ADMIN_AREA_NAME: 'City of Kelowna' },
+        }),
+      ],
+    });
     expect(visible['abms-municipalities']).toBeUndefined();
 
-    // Firing again while already in sync does not call setItemVisible or setParams again
+    // Firing again while already in sync does not call setItemVisible or load again
     onVisibilityChanged();
     await new Promise((r) => setTimeout(r));
     expect(setItemVisible).toHaveBeenCalledTimes(1);
-    expect(muniLayer.setParams).toHaveBeenCalledTimes(1);
+    expect(muniLayer.load).toHaveBeenCalledTimes(1);
 
-    // Turning off cat2 disables bans-and-prohibitions-municipalities
+    // Turning off cat2 clears vector layer and disables bans-and-prohibitions-municipalities
     visible['bans-and-prohibitions-cat2'] = false;
     onVisibilityChanged();
     await new Promise((r) => setTimeout(r));
+    expect(muniLayer.clear).toHaveBeenCalledTimes(1);
     expect(setItemVisible).toHaveBeenCalledTimes(2);
     expect(setItemVisible).toHaveBeenCalledWith('bans-and-prohibitions-municipalities', false);
   });

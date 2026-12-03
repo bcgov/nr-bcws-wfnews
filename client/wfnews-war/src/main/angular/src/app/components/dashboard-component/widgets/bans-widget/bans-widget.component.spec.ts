@@ -1,7 +1,11 @@
 import { of } from 'rxjs';
 import {
-  BANS_MUNICIPALITIES_SLD_PATH,
-  clearActiveBanFeaturesCache,
+  ACTIVE_BANS_TYPENAME,
+  MUNICIPALITIES_TYPENAME,
+} from '@app/utils/ban-municipalities-filter';
+import {
+  BANS_MUNICIPALITIES_VECTOR_STYLE,
+  clearBanMunicipalitiesCache,
 } from '@app/utils/prohibition-categories';
 import { BansWidget } from './bans-widget.component';
 
@@ -13,17 +17,37 @@ const BAN_RING = [
   [-119.6, 49.8],
 ];
 
-describe('BansWidget', () => {
-  beforeEach(() => clearActiveBanFeaturesCache());
-  afterEach(() => clearActiveBanFeaturesCache());
+const MUNI_RING = [
+  [-119.52, 49.86],
+  [-119.42, 49.86],
+  [-119.42, 49.94],
+  [-119.52, 49.94],
+  [-119.52, 49.86],
+];
 
-  function setupWidget(features: any[]) {
-    spyOn(window, 'fetch').and.returnValue(
-      Promise.resolve({
+describe('BansWidget', () => {
+  beforeEach(() => clearBanMunicipalitiesCache());
+  afterEach(() => clearBanMunicipalitiesCache());
+
+  function setupWidget(banFeatures: any[]) {
+    spyOn(window, 'fetch').and.callFake((url: RequestInfo | URL) => {
+      const text = String(url);
+      const features = text.includes(encodeURIComponent(ACTIVE_BANS_TYPENAME))
+        ? banFeatures
+        : text.includes(encodeURIComponent(MUNICIPALITIES_TYPENAME))
+        ? [
+            {
+              type: 'Feature',
+              properties: { ADMIN_AREA_NAME: 'City of Kelowna' },
+              geometry: { type: 'Polygon', coordinates: [MUNI_RING] },
+            },
+          ]
+        : [];
+      return Promise.resolve({
         ok: true,
         json: () => Promise.resolve({ features }),
-      }) as any,
-    );
+      }) as any;
+    });
     const getPreviewMapConfig = jasmine
       .createSpy('getPreviewMapConfig')
       .and.callFake((opt: any) => Promise.resolve(opt));
@@ -45,7 +69,7 @@ describe('BansWidget', () => {
     return { widget, getPreviewMapConfig, httpGet };
   }
 
-  it('places bans-and-prohibitions-municipalities first in preview layers above ban categories', async () => {
+  it('places bans-and-prohibitions-municipalities vector layer first in preview layers above ban categories', async () => {
     const { widget, getPreviewMapConfig, httpGet } = setupWidget([
       {
         properties: { CATEGORY: 'Category 1' },
@@ -56,9 +80,10 @@ describe('BansWidget', () => {
     widget.ngAfterViewInit();
     await new Promise((r) => setTimeout(r));
 
-    expect(httpGet).toHaveBeenCalledWith(BANS_MUNICIPALITIES_SLD_PATH, {
-      responseType: 'text',
-    });
+    expect(httpGet).not.toHaveBeenCalledWith(
+      jasmine.stringMatching(/bans-and-prohibitions-municipalities\.sld/),
+      jasmine.anything(),
+    );
     expect(getPreviewMapConfig).toHaveBeenCalledTimes(1);
 
     const { layers } = getPreviewMapConfig.calls.mostRecent().args[0];
@@ -68,11 +93,12 @@ describe('BansWidget', () => {
       'bans-cat2',
       'bans-cat1',
     ]);
+    expect(layers[0].type).toBe('vector');
     expect(layers[0].isQueryable).toBe(false);
-    expect(layers[0].layerName).toBe(
-      'pub:WHSE_LEGAL_ADMIN_BOUNDARIES.ABMS_MUNICIPALITIES_SP',
-    );
-    expect(layers[0].where).toMatch(/^INTERSECTS\(SHAPE,SRID=4326;POLYGON\(/);
+    expect(layers[0].style).toEqual(BANS_MUNICIPALITIES_VECTOR_STYLE);
+    expect(layers[0].data.features.map((f: any) => f.properties.ADMIN_AREA_NAME)).toEqual([
+      'City of Kelowna',
+    ]);
     expect(widget.startupComplete).toBe(true);
   });
 

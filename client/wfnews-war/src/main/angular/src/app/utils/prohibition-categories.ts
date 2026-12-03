@@ -1,10 +1,12 @@
 import {
-  buildBanMunicipalitiesCqlFilter,
-  clearActiveBanFeaturesCache,
+  clearBanMunicipalitiesCache,
   fetchActiveBanFeatures,
+  fetchMunicipalityFeatures,
+  MunicipalityFeature,
+  selectBanMunicipalities,
 } from './ban-municipalities-filter';
 
-export { clearActiveBanFeaturesCache };
+export { clearBanMunicipalitiesCache };
 
 export interface ProhibitionCategories {
   isCat1: boolean;
@@ -46,9 +48,6 @@ export function prohibitionCategoryCqlFilter(category: 1 | 2 | 3): string {
   return `strMatches(CATEGORY, '.*(^|[^0-9])${category}([^0-9]|$).*') = true`;
 }
 
-export const BANS_MUNICIPALITIES_SLD_PATH =
-  'assets/js/smk/bans-and-prohibitions-municipalities.sld';
-
 /**
  * Compacts SLD XML to a single line without inter-tag whitespace, matching
  * SMK's `resolveSLD` so `sld_body` query parameters pass CloudFront WAF.
@@ -56,6 +55,14 @@ export const BANS_MUNICIPALITIES_SLD_PATH =
 export function compactSld(sld: string): string {
   return sld.replace(/\s+/g, ' ').replace(/> </g, '><').trim();
 }
+
+export const BANS_MUNICIPALITIES_VECTOR_STYLE = {
+  fillColor: '#CDAA66',
+  fillOpacity: 0.3,
+  strokeColor: '#888888',
+  strokeWidth: 1,
+  strokeOpacity: 1,
+};
 
 const ALL_PROHIBITION_CATEGORIES: ProhibitionCategories = {
   isCat1: true,
@@ -66,21 +73,29 @@ const ALL_PROHIBITION_CATEGORIES: ProhibitionCategories = {
 const BANS_MUNICIPALITIES_LAYER_ID = 'bans-and-prohibitions-municipalities';
 
 /**
- * Returns a WMS `cql_filter` restricting municipalities to those near active
- * bans matching `categories`, or `null` when none apply.
+ * Returns a GeoJSON FeatureCollection of municipalities near active bans
+ * matching `categories`, or `null` when none apply.
  */
-export async function getBanMunicipalitiesCqlFilter(
+export async function getBanMunicipalitiesFeatureCollection(
   serviceUrl: string,
   categories: ProhibitionCategories = ALL_PROHIBITION_CATEGORIES,
-): Promise<string | null> {
+): Promise<{ type: 'FeatureCollection'; features: MunicipalityFeature[] } | null> {
   if (
     !serviceUrl ||
     (!categories.isCat1 && !categories.isCat2 && !categories.isCat3)
   ) {
     return null;
   }
-  const bans = await fetchActiveBanFeatures(serviceUrl);
-  const geometries = (bans ?? [])
+
+  const [bans, municipalities] = await Promise.all([
+    fetchActiveBanFeatures(serviceUrl),
+    fetchMunicipalityFeatures(serviceUrl),
+  ]);
+  if (!bans?.length || !municipalities?.length) {
+    return null;
+  }
+
+  const geometries = bans
     .filter((ban) => {
       const parsed = parseProhibitionCategories(ban.category);
       return (
@@ -90,43 +105,48 @@ export async function getBanMunicipalitiesCqlFilter(
       );
     })
     .map((ban) => ban.geometry);
+  if (!geometries.length) {
+    return null;
+  }
 
-  return buildBanMunicipalitiesCqlFilter(geometries);
+  const features = selectBanMunicipalities(municipalities, geometries);
+  return features.length ? { type: 'FeatureCollection', features } : null;
 }
 
 /**
- * Builds the non-queryable Municipalities WMS overlay layer for preview maps,
- * filtered to active bans matching `categories` (or returns `null` when none apply).
+ * Builds the non-queryable Municipalities vector overlay layer for preview maps,
+ * filtered on device to active bans matching `categories` (or returns `null` when none apply).
  */
 export async function prohibitionMunicipalitiesPreviewLayer(
   serviceUrl: string,
-  sldBody: string,
   categories: ProhibitionCategories = ALL_PROHIBITION_CATEGORIES,
 ) {
-  const where = await getBanMunicipalitiesCqlFilter(serviceUrl, categories);
-  if (!where) {
+  const data = await getBanMunicipalitiesFeatureCollection(
+    serviceUrl,
+    categories,
+  );
+  if (!data) {
     return null;
   }
   return {
-    type: 'wms',
+    type: 'vector',
     id: BANS_MUNICIPALITIES_LAYER_ID,
     title: 'Municipalities',
-    serviceUrl,
-    layerName: 'pub:WHSE_LEGAL_ADMIN_BOUNDARIES.ABMS_MUNICIPALITIES_SP',
-    version: '1.1.1',
-    sld: compactSld(sldBody),
-    where,
+    data,
+    style: BANS_MUNICIPALITIES_VECTOR_STYLE,
     isQueryable: false,
     isVisible: true,
   };
 }
 
 /**
- * Keeps `bans-and-prohibitions-municipalities` visibility and `cql_filter`
+ * Keeps `bans-and-prohibitions-municipalities` vector data and visibility
  * in sync with the active Category 1/2/3 ban layers on the main SMK map.
  */
 export function syncBanMunicipalitiesLayer(smk: any): void {
   let syncToken = 0;
+  let lastLoadedKey: string | null = null;
+
   smk?.$viewer?.changedLayerVisibility?.(async () => {
     const displayLayers = smk?.$viewer?.displayContext?.layers;
     if (!displayLayers) {
@@ -139,25 +159,48 @@ export function syncBanMunicipalitiesLayer(smk: any): void {
       isCat3: Boolean(displayLayers.isItemVisible('bans-and-prohibitions-cat3')),
     };
     const layer = smk?.$viewer?.layerId?.[BANS_MUNICIPALITIES_LAYER_ID];
-    const token = ++syncToken;
 
-    const cql =
-      categories.isCat1 || categories.isCat2 || categories.isCat3
-        ? await getBanMunicipalitiesCqlFilter(layer?.config?.serviceUrl, categories)
-        : null;
-    if (token !== syncToken) {
-      return;
-    }
-
-    if (!cql) {
+    if (!categories.isCat1 && !categories.isCat2 && !categories.isCat3) {
+      ++syncToken;
+      if (lastLoadedKey !== null) {
+        lastLoadedKey = null;
+        layer?.clear?.();
+      }
       if (displayLayers.isItemVisible(BANS_MUNICIPALITIES_LAYER_ID)) {
         displayLayers.setItemVisible(BANS_MUNICIPALITIES_LAYER_ID, false);
       }
       return;
     }
 
-    if (layer?.config?.params?.cql_filter !== cql) {
-      layer?.setParams?.({ cql_filter: cql });
+    const categoryKey = `${categories.isCat1}:${categories.isCat2}:${categories.isCat3}`;
+    if (
+      lastLoadedKey === categoryKey &&
+      displayLayers.isItemVisible(BANS_MUNICIPALITIES_LAYER_ID)
+    ) {
+      return;
+    }
+
+    const serviceUrl =
+      layer?.config?.serviceUrl ||
+      smk?.$viewer?.layerId?.['bans-and-prohibitions-cat1']?.config?.serviceUrl;
+    const token = ++syncToken;
+    const fc = await getBanMunicipalitiesFeatureCollection(serviceUrl, categories);
+    if (token !== syncToken) {
+      return;
+    }
+
+    if (!fc) {
+      lastLoadedKey = null;
+      layer?.clear?.();
+      if (displayLayers.isItemVisible(BANS_MUNICIPALITIES_LAYER_ID)) {
+        displayLayers.setItemVisible(BANS_MUNICIPALITIES_LAYER_ID, false);
+      }
+      return;
+    }
+
+    if (lastLoadedKey !== categoryKey) {
+      layer?.load?.(fc);
+      lastLoadedKey = categoryKey;
     }
     if (!displayLayers.isItemVisible(BANS_MUNICIPALITIES_LAYER_ID)) {
       displayLayers.setItemVisible(BANS_MUNICIPALITIES_LAYER_ID, true);

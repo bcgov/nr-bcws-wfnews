@@ -1,8 +1,12 @@
 import {
-  BANS_MUNICIPALITIES_SLD_PATH,
-  clearActiveBanFeaturesCache,
+  ACTIVE_BANS_TYPENAME,
+  MUNICIPALITIES_TYPENAME,
+} from './ban-municipalities-filter';
+import {
+  BANS_MUNICIPALITIES_VECTOR_STYLE,
+  clearBanMunicipalitiesCache,
   compactSld,
-  getBanMunicipalitiesCqlFilter,
+  getBanMunicipalitiesFeatureCollection,
   parseProhibitionCategories,
   prohibitionCategoryCqlFilter,
   prohibitionMunicipalitiesPreviewLayer,
@@ -164,39 +168,78 @@ describe('prohibition-categories', () => {
   });
 
   describe('prohibitionMunicipalitiesPreviewLayer and spatial ban filtering', () => {
+    const KELOWNA_MUNI = {
+      type: 'Feature',
+      id: 'muni-kelowna',
+      properties: { ADMIN_AREA_NAME: 'City of Kelowna' },
+      geometry: {
+        type: 'Polygon',
+        coordinates: [
+          [
+            [-119.52, 49.86],
+            [-119.42, 49.86],
+            [-119.42, 49.94],
+            [-119.52, 49.94],
+            [-119.52, 49.86],
+          ],
+        ],
+      },
+    };
+    const KAMLOOPS_MUNI = {
+      type: 'Feature',
+      id: 'muni-kamloops',
+      properties: { ADMIN_AREA_NAME: 'City of Kamloops' },
+      geometry: {
+        type: 'Polygon',
+        coordinates: [
+          [
+            [-120.4, 50.65],
+            [-120.3, 50.65],
+            [-120.3, 50.75],
+            [-120.4, 50.75],
+            [-120.4, 50.65],
+          ],
+        ],
+      },
+    };
+
+    function mockWfsFetch(banFeatures: any[], muniFeatures: any[] = [KELOWNA_MUNI, KAMLOOPS_MUNI]) {
+      return spyOn(window, 'fetch').and.callFake((url: RequestInfo | URL) => {
+        const text = String(url);
+        const features = text.includes(encodeURIComponent(ACTIVE_BANS_TYPENAME))
+          ? banFeatures
+          : text.includes(encodeURIComponent(MUNICIPALITIES_TYPENAME))
+          ? muniFeatures
+          : [];
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({ features }),
+        }) as any;
+      });
+    }
+
     beforeEach(() => {
-      clearActiveBanFeaturesCache();
+      clearBanMunicipalitiesCache();
     });
 
     afterEach(() => {
-      clearActiveBanFeaturesCache();
+      clearBanMunicipalitiesCache();
     });
 
-    it('builds the non-queryable municipalities overlay with compacted SLD and CQL filter when active bans match', async () => {
-      expect(BANS_MUNICIPALITIES_SLD_PATH).toBe(
-        'assets/js/smk/bans-and-prohibitions-municipalities.sld',
-      );
-      spyOn(window, 'fetch').and.returnValue(
-        Promise.resolve({
-          ok: true,
-          json: () =>
-            Promise.resolve({
-              features: [
-                {
-                  properties: { CATEGORY: 'Category 1' },
-                  geometry: { type: 'Polygon', coordinates: [KELOWNA_RING] },
-                },
-                {
-                  properties: { CATEGORY: 'Category 4' },
-                  geometry: { type: 'Polygon', coordinates: [KAMLOOPS_RING] },
-                },
-              ],
-            }),
-        }) as any,
-      );
+    it('builds the non-queryable municipalities vector overlay filtered on device to matching active bans', async () => {
+      mockWfsFetch([
+        {
+          properties: { CATEGORY: 'Category 1' },
+          geometry: { type: 'Polygon', coordinates: [KELOWNA_RING] },
+        },
+        {
+          properties: { CATEGORY: 'Category 4' },
+          geometry: { type: 'Polygon', coordinates: [KAMLOOPS_RING] },
+        },
+      ]);
 
       expect(
-        await getBanMunicipalitiesCqlFilter('https://openmaps.example/wms', {
+        await getBanMunicipalitiesFeatureCollection('https://openmaps.example/wms', {
           isCat1: false,
           isCat2: true,
           isCat3: false,
@@ -205,56 +248,36 @@ describe('prohibition-categories', () => {
 
       const layer = (await prohibitionMunicipalitiesPreviewLayer(
         'https://openmaps.example/wms',
-        '<StyledLayerDescriptor version="1.0.0">\n\t<NamedLayer />\n</StyledLayerDescriptor>',
       )) as any;
 
-      expect(layer.type).toBe('wms');
+      expect(layer.type).toBe('vector');
       expect(layer.id).toBe('bans-and-prohibitions-municipalities');
       expect(layer.title).toBe('Municipalities');
-      expect(layer.serviceUrl).toBe('https://openmaps.example/wms');
-      expect(layer.layerName).toBe(
-        'pub:WHSE_LEGAL_ADMIN_BOUNDARIES.ABMS_MUNICIPALITIES_SP',
-      );
-      expect(layer.version).toBe('1.1.1');
-      expect(layer.sld).toBe(
-        '<StyledLayerDescriptor version="1.0.0"><NamedLayer /></StyledLayerDescriptor>',
-      );
+      expect(layer.style).toEqual(BANS_MUNICIPALITIES_VECTOR_STYLE);
       expect(layer.isQueryable).toBe(false);
       expect(layer.isVisible).toBe(true);
-      expect(layer.opacity).toBeUndefined();
-      expect(layer.where).toMatch(/^INTERSECTS\(SHAPE,SRID=4326;POLYGON\(/);
+      expect(layer.data.type).toBe('FeatureCollection');
+      expect(layer.data.features.map((f: any) => f.properties.ADMIN_AREA_NAME)).toEqual([
+        'City of Kelowna',
+      ]);
     });
 
     it('returns null from prohibitionMunicipalitiesPreviewLayer when no active bans exist', async () => {
-      spyOn(window, 'fetch').and.returnValue(
-        Promise.resolve({
-          ok: true,
-          json: () => Promise.resolve({ features: [] }),
-        }) as any,
-      );
+      mockWfsFetch([]);
 
       const layer = await prohibitionMunicipalitiesPreviewLayer(
         'https://openmaps.example/wms',
-        '<StyledLayerDescriptor version="1.0.0" />',
       );
       expect(layer).toBeNull();
     });
 
-    it('syncs cql_filter and visibility on the main map when ban categories toggle', async () => {
-      spyOn(window, 'fetch').and.returnValue(
-        Promise.resolve({
-          ok: true,
-          json: () =>
-            Promise.resolve({
-              features: [
-                {
-                  properties: { CATEGORY: 'Category 2' },
-                  geometry: { type: 'Polygon', coordinates: [KELOWNA_RING] },
-                },
-              ],
-            }),
-        }) as any,
-      );
+    it('syncs vector data and visibility on the main map when ban categories toggle', async () => {
+      mockWfsFetch([
+        {
+          properties: { CATEGORY: 'Category 2' },
+          geometry: { type: 'Polygon', coordinates: [KELOWNA_RING] },
+        },
+      ]);
 
       const visible: Record<string, boolean> = {};
       let onVisibilityChanged: (() => void) | undefined;
@@ -264,10 +287,9 @@ describe('prohibition-categories', () => {
           visible[id] = value;
         });
       const muniLayer = {
-        config: { serviceUrl: 'https://openmaps.test/wms', params: {} as Record<string, any> },
-        setParams: jasmine.createSpy('setParams').and.callFake((p: Record<string, any>) => {
-          muniLayer.config.params = { ...muniLayer.config.params, ...p };
-        }),
+        config: { serviceUrl: 'https://openmaps.test/wms' },
+        load: jasmine.createSpy('load'),
+        clear: jasmine.createSpy('clear'),
       };
       const smk = {
         $viewer: {
@@ -290,13 +312,23 @@ describe('prohibition-categories', () => {
       onVisibilityChanged();
       await new Promise((r) => setTimeout(r));
 
-      expect(muniLayer.setParams).toHaveBeenCalledTimes(1);
-      expect(muniLayer.config.params.cql_filter).toMatch(/^INTERSECTS\(SHAPE,SRID=4326;POLYGON\(/);
+      expect(muniLayer.load).toHaveBeenCalledTimes(1);
+      const loadedFc = muniLayer.load.calls.mostRecent().args[0];
+      expect(loadedFc.type).toBe('FeatureCollection');
+      expect(loadedFc.features.map((f: any) => f.properties.ADMIN_AREA_NAME)).toEqual([
+        'City of Kelowna',
+      ]);
       expect(setItemVisible).toHaveBeenCalledWith('bans-and-prohibitions-municipalities', true);
+
+      // Firing again with unchanged categories does not reload
+      onVisibilityChanged();
+      await new Promise((r) => setTimeout(r));
+      expect(muniLayer.load).toHaveBeenCalledTimes(1);
 
       visible['bans-and-prohibitions-cat2'] = false;
       onVisibilityChanged();
       await new Promise((r) => setTimeout(r));
+      expect(muniLayer.clear).toHaveBeenCalledTimes(1);
       expect(setItemVisible).toHaveBeenCalledWith('bans-and-prohibitions-municipalities', false);
     });
   });

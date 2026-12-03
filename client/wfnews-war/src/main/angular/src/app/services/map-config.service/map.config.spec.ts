@@ -1,6 +1,7 @@
 import { previewMapConfig, reportOfFireMapConfig } from './map.config';
 import { AbmsMunicipalitiesLayerConfig } from './layers/abms-municipalities.config';
 import { LayerDisplayConfig } from './layer-display.config';
+import { BANS_MUNICIPALITIES_VECTOR_STYLE } from '@app/utils/prohibition-categories';
 
 const zoomTool = (option?: Parameters<typeof previewMapConfig>[0]) =>
   previewMapConfig(option).tools.find((tool: any) => tool.type === 'zoom') as any;
@@ -54,12 +55,14 @@ describe('AbmsMunicipalitiesLayerConfig', () => {
     expect(baseLayer.layerName).toBe('pub:WHSE_LEGAL_ADMIN_BOUNDARIES.ABMS_MUNICIPALITIES_SP');
 
     expect(bansOverlay).toBeDefined();
-    expect(bansOverlay.type).toBe('wms');
+    expect(bansOverlay.type).toBe('vector');
     expect(bansOverlay.serviceUrl).toBe('https://openmaps.example/wms');
-    expect(bansOverlay.layerName).toBe('pub:WHSE_LEGAL_ADMIN_BOUNDARIES.ABMS_MUNICIPALITIES_SP');
+    expect(bansOverlay.data).toEqual({ type: 'FeatureCollection', features: [] });
+    expect(bansOverlay.style).toEqual(BANS_MUNICIPALITIES_VECTOR_STYLE);
     expect(bansOverlay.isQueryable).toBe(true);
-    expect(bansOverlay.sld).toMatch(/\/assets\/js\/smk\/bans-and-prohibitions-municipalities\.sld$/);
-    expect(bansOverlay.styleName).toBeUndefined();
+    expect(bansOverlay.titleAttribute).toBe('ADMIN_AREA_NAME');
+    expect(bansOverlay.sld).toBeUndefined();
+    expect(bansOverlay.layerName).toBeUndefined();
   });
 });
 

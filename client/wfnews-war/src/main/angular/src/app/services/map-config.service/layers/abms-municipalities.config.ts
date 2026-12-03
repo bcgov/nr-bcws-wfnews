@@ -1,4 +1,5 @@
 import { layerSettings } from '.';
+import { BANS_MUNICIPALITIES_VECTOR_STYLE } from '@app/utils/prohibition-categories';
 
 export function AbmsMunicipalitiesLayerConfig(ls: layerSettings) {
   return [
@@ -41,15 +42,14 @@ export function AbmsMunicipalitiesLayerConfig(ls: layerSettings) {
       },
     },
     {
-      type: 'wms',
+      type: 'vector',
       id: 'bans-and-prohibitions-municipalities',
       title: 'Municipalities',
       serviceUrl: ls.openmapsBaseUrl,
-      layerName: 'pub:WHSE_LEGAL_ADMIN_BOUNDARIES.ABMS_MUNICIPALITIES_SP',
-      sld: `@${window.location.protocol}//${window.location.host}/assets/js/smk/bans-and-prohibitions-municipalities.sld`,
+      data: { type: 'FeatureCollection', features: [] },
+      style: BANS_MUNICIPALITIES_VECTOR_STYLE,
       isQueryable: true,
       titleAttribute: 'ADMIN_AREA_NAME',
-      geometryAttribute: 'SHAPE',
     },
   ];
 }

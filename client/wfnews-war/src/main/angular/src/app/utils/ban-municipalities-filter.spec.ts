@@ -1,11 +1,14 @@
 import {
   ACTIVE_BANS_TYPENAME,
-  buildBanMunicipalitiesCqlFilter,
-  clearActiveBanFeaturesCache,
+  clearBanMunicipalitiesCache,
   fetchActiveBanFeatures,
+  fetchMunicipalityFeatures,
+  MUNICIPALITIES_TYPENAME,
+  MunicipalityFeature,
+  selectBanMunicipalities,
 } from './ban-municipalities-filter';
 
-const KELOWNA_RING = [
+const KELOWNA_BAN_RING = [
   [-119.6, 49.8],
   [-119.3, 49.8],
   [-119.3, 50.0],
@@ -13,7 +16,7 @@ const KELOWNA_RING = [
   [-119.6, 49.8],
 ];
 
-const KAMLOOPS_RING = [
+const KAMLOOPS_BAN_RING = [
   [-120.5, 50.6],
   [-120.2, 50.6],
   [-120.2, 50.8],
@@ -21,65 +24,124 @@ const KAMLOOPS_RING = [
   [-120.5, 50.6],
 ];
 
+function boxFeature(
+  name: string,
+  minLon: number,
+  minLat: number,
+  maxLon: number,
+  maxLat: number,
+  id?: string,
+): MunicipalityFeature {
+  return {
+    type: 'Feature',
+    ...(id ? { id } : {}),
+    properties: { ADMIN_AREA_NAME: name },
+    geometry: {
+      type: 'Polygon',
+      coordinates: [
+        [
+          [minLon, minLat],
+          [maxLon, minLat],
+          [maxLon, maxLat],
+          [minLon, maxLat],
+          [minLon, minLat],
+        ],
+      ],
+    },
+  };
+}
+
+function denseRing(
+  centerLon: number,
+  centerLat: number,
+  radiusDeg: number,
+  segments = 240,
+): number[][] {
+  const ring: number[][] = [];
+  for (let i = 0; i < segments; i++) {
+    const angle = (2 * Math.PI * i) / segments;
+    ring.push([
+      centerLon + radiusDeg * Math.cos(angle),
+      centerLat + radiusDeg * Math.sin(angle),
+    ]);
+  }
+  ring.push([...ring[0]]);
+  return ring;
+}
+
 describe('ban-municipalities-filter', () => {
   beforeEach(() => {
-    clearActiveBanFeaturesCache();
+    clearBanMunicipalitiesCache();
   });
 
   afterEach(() => {
-    clearActiveBanFeaturesCache();
+    clearBanMunicipalitiesCache();
   });
 
-  describe('buildBanMunicipalitiesCqlFilter', () => {
-    it('returns null when no valid polygon geometries exist', () => {
-      expect(buildBanMunicipalitiesCqlFilter([])).toBeNull();
+  describe('selectBanMunicipalities', () => {
+    it('returns empty array when municipalities, bans, or polygon geometries are missing', () => {
+      const muni = boxFeature('City of Kelowna', -119.52, 49.86, -119.42, 49.94);
+      expect(selectBanMunicipalities([], [{ type: 'Polygon', coordinates: [KELOWNA_BAN_RING] }])).toEqual([]);
+      expect(selectBanMunicipalities([muni], [])).toEqual([]);
       expect(
-        buildBanMunicipalitiesCqlFilter([{ type: 'Point', coordinates: [-120, 50] }]),
-      ).toBeNull();
+        selectBanMunicipalities([muni], [{ type: 'Point', coordinates: [-119.47, 49.9] }]),
+      ).toEqual([]);
     });
 
-    it('builds a WAF-safe POLYGON INTERSECTS predicate for one ban polygon', () => {
-      const cql = buildBanMunicipalitiesCqlFilter([
-        { type: 'Polygon', coordinates: [KELOWNA_RING] },
+    it('selects intersecting and within-10km municipalities while excluding distant ones', () => {
+      const inside = boxFeature('City of Kelowna', -119.52, 49.86, -119.42, 49.94, 'm-1');
+      // ~4.4 km north of 50.0 (within 10 km buffer)
+      const nearby = boxFeature('District of Lake Country', -119.5, 50.04, -119.4, 50.08, 'm-2');
+      // ~28 km north of 50.0 (outside 10 km buffer)
+      const far = boxFeature('City of Vernon', -119.5, 50.25, -119.4, 50.3, 'm-3');
+
+      const result = selectBanMunicipalities(
+        [inside, nearby, far],
+        [{ type: 'Polygon', coordinates: [KELOWNA_BAN_RING] }],
+      );
+
+      expect(result.map((f) => f.properties.ADMIN_AREA_NAME)).toEqual([
+        'City of Kelowna',
+        'District of Lake Country',
       ]);
-      expect(cql).toMatch(/^INTERSECTS\(SHAPE,SRID=4326;POLYGON\(\([^)]+\)\)\)$/);
-      expect(cql).not.toMatch(/\b(OR|AND)\b/i);
+      expect(result[0]).toBe(inside);
+      expect(result[1]).toBe(nearby);
     });
 
-    it('builds a WAF-safe MULTIPOLYGON INTERSECTS predicate for multiple bans and caps length', () => {
-      const many = Array.from({ length: 40 }, (_, i) => {
-        const lon = -130 + (i % 10) * 1.2;
-        const lat = 49 + Math.floor(i / 10) * 1.5;
-        return {
+    it('deduplicates municipalities matched by multiple or duplicate ban polygons', () => {
+      const kelowna = boxFeature('City of Kelowna', -119.52, 49.86, -119.42, 49.94, 'm-1');
+      const kamloops = boxFeature('City of Kamloops', -120.4, 50.65, -120.3, 50.75, 'm-2');
+      const ban1 = { type: 'Polygon', coordinates: [KELOWNA_BAN_RING] };
+      const ban2 = { type: 'Polygon', coordinates: [KELOWNA_BAN_RING] };
+      const ban3 = { type: 'Polygon', coordinates: [KAMLOOPS_BAN_RING] };
+
+      const result = selectBanMunicipalities([kelowna, kamloops], [ban1, ban2, ban3]);
+      expect(result).toEqual([kelowna, kamloops]);
+    });
+
+    it('handles >200-vertex polygons accurately without simplifying returned municipality geometries', () => {
+      const detailedMuni: MunicipalityFeature = {
+        type: 'Feature',
+        id: 'm-dense',
+        properties: { ADMIN_AREA_NAME: 'City of Kelowna' },
+        geometry: {
           type: 'Polygon',
-          coordinates: [
-            [
-              [lon, lat],
-              [lon + 0.5, lat],
-              [lon + 0.5, lat + 0.5],
-              [lon, lat + 0.5],
-              [lon, lat],
-            ],
-          ],
-        };
-      });
-      const cql = buildBanMunicipalitiesCqlFilter(many, { maxLength: 600 });
-      expect(cql).not.toBeNull();
-      expect(cql.length).toBeLessThanOrEqual(600);
-      expect(cql).toMatch(/^INTERSECTS\(SHAPE,SRID=4326;(POLYGON|MULTIPOLYGON)\(/);
-      expect(cql).not.toMatch(/\b(OR|AND)\b/i);
-    });
+          coordinates: [denseRing(-119.47, 49.9, 0.05, 240)],
+        },
+      };
+      const denseBan = {
+        type: 'Polygon',
+        coordinates: [denseRing(-119.45, 49.9, 0.12, 240)],
+      };
 
-    it('produces the exact same filter when duplicate ban polygons are present', () => {
-      const kelowna = { type: 'Polygon', coordinates: [KELOWNA_RING] };
-      const kamloops = { type: 'Polygon', coordinates: [KAMLOOPS_RING] };
-      expect(
-        buildBanMunicipalitiesCqlFilter([kelowna, kamloops, kamloops]),
-      ).toBe(buildBanMunicipalitiesCqlFilter([kelowna, kamloops]));
+      const result = selectBanMunicipalities([detailedMuni], [denseBan]);
+      expect(result.length).toBe(1);
+      expect(result[0]).toBe(detailedMuni);
+      expect(result[0].geometry.coordinates[0].length).toBe(241);
     });
   });
 
-  describe('fetchActiveBanFeatures', () => {
+  describe('fetchActiveBanFeatures and fetchMunicipalityFeatures', () => {
     it('fetches polygon bans, caches the promise, and retries after failure', async () => {
       let calls = 0;
       const fetchSpy = spyOn(window, 'fetch').and.callFake(() => {
@@ -94,7 +156,7 @@ describe('ban-municipalities-filter', () => {
               features: [
                 {
                   properties: { CATEGORY: 'Category 1,2' },
-                  geometry: { type: 'Polygon', coordinates: [KELOWNA_RING] },
+                  geometry: { type: 'Polygon', coordinates: [KELOWNA_BAN_RING] },
                 },
                 {
                   properties: { CATEGORY: 'Category 4' },
@@ -116,6 +178,44 @@ describe('ban-municipalities-filter', () => {
       );
       expect(first.length).toBe(1);
       expect(first[0].category).toBe('Category 1,2');
+      expect(second).toEqual(first);
+    });
+
+    it('fetches municipality polygons, caches the promise, and retries after failure', async () => {
+      let calls = 0;
+      const fetchSpy = spyOn(window, 'fetch').and.callFake(() => {
+        calls += 1;
+        if (calls === 1) {
+          return Promise.resolve({ ok: false, status: 503 }) as any;
+        }
+        return Promise.resolve({
+          ok: true,
+          json: () =>
+            Promise.resolve({
+              features: [
+                boxFeature('City of Kelowna', -119.52, 49.86, -119.42, 49.94, 'abms-1'),
+                {
+                  type: 'Feature',
+                  properties: { ADMIN_AREA_NAME: 'Invalid' },
+                  geometry: { type: 'Point', coordinates: [-119.5, 49.9] },
+                },
+              ],
+            }),
+        }) as any;
+      });
+
+      expect(await fetchMunicipalityFeatures('https://openmaps.test/wms')).toBeNull();
+
+      const first = await fetchMunicipalityFeatures('https://openmaps.test/wms');
+      const second = await fetchMunicipalityFeatures('https://openmaps.test/wms');
+
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+      const url = fetchSpy.calls.argsFor(1)[0] as string;
+      expect(url).toContain(encodeURIComponent(MUNICIPALITIES_TYPENAME));
+      expect(url).toContain('ADMIN_AREA_NAME');
+      expect(first.length).toBe(1);
+      expect(first[0].id).toBe('abms-1');
+      expect(first[0].properties.ADMIN_AREA_NAME).toBe('City of Kelowna');
       expect(second).toEqual(first);
     });
   });

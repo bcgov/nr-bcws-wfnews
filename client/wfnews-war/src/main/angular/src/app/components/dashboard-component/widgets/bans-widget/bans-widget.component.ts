@@ -9,7 +9,6 @@ import {
 import { Router } from '@angular/router';
 import { ResourcesRoutes } from '@app/utils';
 import {
-  BANS_MUNICIPALITIES_SLD_PATH,
   compactSld,
   prohibitionCategoryCqlFilter,
   prohibitionMunicipalitiesPreviewLayer,
@@ -56,11 +55,8 @@ export class BansWidget implements OnInit, AfterViewInit {
       sld('bans-cat1.sld'),
       sld('bans-cat2.sld'),
       sld('bans-cat3.sld'),
-      this.httpClient
-        .get(BANS_MUNICIPALITIES_SLD_PATH, { responseType: 'text' })
-        .toPromise(),
     ])
-      .then(async ([cat1sld, cat2sld, cat3sld, municipalitiesSld]) => {
+      .then(async ([cat1sld, cat2sld, cat3sld]) => {
         // SMK's wms layer takes the SLD and the CQL filter, so each of the
         // three categories is a layer in the config.
         const category = (id: string, sldBody: string, where: string) => ({
@@ -79,7 +75,7 @@ export class BansWidget implements OnInit, AfterViewInit {
         return this.mapConfigService.getPreviewMapConfig({
           maxZoom: 10,
           layers: [
-            await prohibitionMunicipalitiesPreviewLayer(databcUrl, municipalitiesSld),
+            await prohibitionMunicipalitiesPreviewLayer(databcUrl),
             category('bans-cat3', cat3sld, prohibitionCategoryCqlFilter(3)),
             category('bans-cat2', cat2sld, prohibitionCategoryCqlFilter(2)),
             category('bans-cat1', cat1sld, prohibitionCategoryCqlFilter(1)),
