@@ -291,11 +291,15 @@ describe('prohibition-categories', () => {
         load: jasmine.createSpy('load'),
         clear: jasmine.createSpy('clear'),
       };
+      const deadViewerLayer: Record<string, boolean> = {
+        'bans-and-prohibitions-municipalities': true,
+      };
       const smk = {
         $viewer: {
           changedLayerVisibility: (cb: () => void) => {
             onVisibilityChanged = cb;
           },
+          deadViewerLayer,
           layerId: { 'bans-and-prohibitions-municipalities': muniLayer },
           displayContext: {
             layers: {
@@ -318,11 +322,14 @@ describe('prohibition-categories', () => {
       expect(loadedFc.features.map((f: any) => f.properties.ADMIN_AREA_NAME)).toEqual([
         'City of Kelowna',
       ]);
+      expect('bans-and-prohibitions-municipalities' in deadViewerLayer).toBe(false);
       expect(setItemVisible).toHaveBeenCalledWith('bans-and-prohibitions-municipalities', true);
 
-      // Firing again with unchanged categories does not reload
+      // Firing again with unchanged categories clears any stale tombstone and does not reload
+      deadViewerLayer['bans-and-prohibitions-municipalities'] = true;
       onVisibilityChanged();
       await new Promise((r) => setTimeout(r));
+      expect('bans-and-prohibitions-municipalities' in deadViewerLayer).toBe(false);
       expect(muniLayer.load).toHaveBeenCalledTimes(1);
 
       visible['bans-and-prohibitions-cat2'] = false;

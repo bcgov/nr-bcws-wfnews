@@ -177,6 +177,7 @@ export function syncBanMunicipalitiesLayer(smk: any): void {
       lastLoadedKey === categoryKey &&
       displayLayers.isItemVisible(BANS_MUNICIPALITIES_LAYER_ID)
     ) {
+      delete smk?.$viewer?.deadViewerLayer?.[BANS_MUNICIPALITIES_LAYER_ID];
       return;
     }
 
@@ -202,6 +203,9 @@ export function syncBanMunicipalitiesLayer(smk: any): void {
       layer?.load?.(fc);
       lastLoadedKey = categoryKey;
     }
+    // SMK's updateLayersVisible() adds invisible layers to deadViewerLayer and does not
+    // clear them if they turn visible before finishedLoading fires.
+    delete smk?.$viewer?.deadViewerLayer?.[BANS_MUNICIPALITIES_LAYER_ID];
     if (!displayLayers.isItemVisible(BANS_MUNICIPALITIES_LAYER_ID)) {
       displayLayers.setItemVisible(BANS_MUNICIPALITIES_LAYER_ID, true);
     }
