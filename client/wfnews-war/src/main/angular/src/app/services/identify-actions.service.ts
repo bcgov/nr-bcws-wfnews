@@ -32,7 +32,7 @@ export const TAP_MAX_ZOOM = 13;
 // After this, an AGOL area that has not come is given up, so it cannot move the map later.
 const AREA_TIMEOUT_MS = 10000;
 const PIN_KINDS: IdentifyKind[] = ['road-event', 'closed-recreation-site'];
-const AREA_KINDS: IdentifyKind[] = ['ban', 'evacuation', 'area-restriction', 'danger-rating', 'local-authority', 'protected-land'];
+const AREA_KINDS: IdentifyKind[] = ['ban', 'ban-municipality', 'evacuation', 'area-restriction', 'danger-rating', 'local-authority', 'protected-land'];
 
 const lonLat = (lon: any, lat: any): number[] | null => {
   const point = [Number(lon), Number(lat)];

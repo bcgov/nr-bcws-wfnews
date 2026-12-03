@@ -51,6 +51,7 @@ import {
 } from "../search/search-page.component";
 import * as turf from '@turf/turf';
 import { sortAddressList } from '@app/utils/address-search';
+import { syncBanMunicipalitiesLayer } from '@app/utils/prohibition-categories';
 
 export type SelectedLayer =
   | "evacuation-orders-and-alerts"
@@ -767,6 +768,7 @@ export class ActiveWildfireMapComponent
   initMap(smk: any) {
     this.smkApi = new SmkApi(smk);
     this.resolveSmkApi(this.smkApi);
+    syncBanMunicipalitiesLayer(smk);
     this.initializeLayers();
   }
 
@@ -1015,6 +1017,7 @@ export class ActiveWildfireMapComponent
       /* 24 */ { itemId: "active-wildfires-holding", visible: true }, // Always on
       /* 25 */ { itemId: "active-wildfires-under-control", visible: true }, // Always on
       /* 26 */ { itemId: "bc-fire-centres-labels", visible: true }, // Always on
+      /* 27 */ { itemId: "bans-and-prohibitions-municipalities", visible: false },
 
       // Not in a feature but need to be cleared
       { itemId: "current-conditions--default", visible: false },
@@ -1038,7 +1041,6 @@ export class ActiveWildfireMapComponent
 
         case "bans-and-prohibitions":
           layers[5].visible = true;
-          layers[17].visible = true;
           layers[19].visible = true;
           layers[20].visible = true;
           layers[21].visible = true;

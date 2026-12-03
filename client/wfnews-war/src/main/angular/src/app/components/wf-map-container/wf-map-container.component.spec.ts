@@ -288,3 +288,123 @@ describe('WFMapContainerComponent nearest weather station', () => {
     expect(Object.keys(results[1].r)).toEqual(['weather-stations.180']);
   }));
 });
+
+describe('WFMapContainerComponent bans municipality identify', () => {
+  const KELOWNA_RING = [
+    [-119.6, 49.8],
+    [-119.3, 49.8],
+    [-119.3, 50.0],
+    [-119.6, 50.0],
+    [-119.6, 49.8],
+  ];
+  const INSIDE_KELOWNA = { location: { map: { latitude: 49.9, longitude: -119.45 } } };
+  const OUTSIDE_KELOWNA = { location: { map: { latitude: 49.9, longitude: -119.62 } } };
+
+  function bansSmk(featureSet: Record<string, any>) {
+    const smk: any = fakeSmk(featureSet);
+    smk.$viewer.layerId = {
+      'bans-and-prohibitions-municipalities': {
+        config: { serviceUrl: 'https://openmaps.test/wms' },
+      },
+    };
+    return smk;
+  }
+
+  it('removes Cat 1/2/3 bans and uses their FIRE_CENTRE_NAME without fetching Fire Centres when inside municipality', fakeAsync(() => {
+    const fetchSpy = spyOn(window, 'fetch');
+    const featureSet: Record<string, any> = {
+      muni: {
+        type: 'Feature',
+        layerId: 'bans-and-prohibitions-municipalities',
+        properties: { ADMIN_AREA_NAME: 'City of Kelowna' },
+        geometry: { type: 'Polygon', coordinates: [KELOWNA_RING] },
+      },
+      cat1: {
+        type: 'Feature',
+        layerId: 'bans-and-prohibitions-cat1',
+        properties: { FIRE_CENTRE_NAME: 'Kamloops' },
+        geometry: { type: 'Polygon', coordinates: [KELOWNA_RING] },
+      },
+      cat2: {
+        type: 'Feature',
+        layerId: 'bans-and-prohibitions-cat2',
+        properties: { FIRE_CENTRE_NAME: 'Kamloops' },
+        geometry: { type: 'Polygon', coordinates: [KELOWNA_RING] },
+      },
+      cat3: {
+        type: 'Feature',
+        layerId: 'bans-and-prohibitions-cat3',
+        properties: { FIRE_CENTRE_NAME: 'Kamloops' },
+        geometry: { type: 'Polygon', coordinates: [KELOWNA_RING] },
+      },
+    };
+    const smk = bansSmk(featureSet);
+    const { component, results } = container(smk);
+    component.initMap();
+    flushMicrotasks();
+
+    smk.fire('startedIdentify', INSIDE_KELOWNA);
+    smk.fire('finishedIdentify', INSIDE_KELOWNA);
+    tick(500);
+
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(Object.keys(results[0].r)).toEqual(['muni']);
+    expect(results[0].r.muni.properties.FIRE_CENTRE_NAME).toBe('Kamloops');
+  }));
+
+  it('fetches Fire Centre name via WFS when inside a municipality with no active bans', fakeAsync(() => {
+    const fetchSpy = spyOn(window, 'fetch').and.returnValue(
+      Promise.resolve({
+        ok: true,
+        json: () =>
+          Promise.resolve({
+            features: [{ properties: { MOF_FIRE_CENTRE_NAME: 'Kamloops Fire Centre' } }],
+          }),
+      }) as any,
+    );
+    const featureSet: Record<string, any> = {
+      muni: {
+        type: 'Feature',
+        layerId: 'bans-and-prohibitions-municipalities',
+        properties: { ADMIN_AREA_NAME: 'City of Kelowna' },
+        geometry: { type: 'Polygon', coordinates: [KELOWNA_RING] },
+      },
+    };
+    const smk = bansSmk(featureSet);
+    const { component, results } = container(smk);
+    component.initMap();
+    flushMicrotasks();
+
+    smk.fire('startedIdentify', INSIDE_KELOWNA);
+    smk.fire('finishedIdentify', INSIDE_KELOWNA);
+    tick(500);
+
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(fetchSpy.calls.argsFor(0)[0]).toContain('DRP_MOF_FIRE_CENTRES_SP');
+    expect(results[0].r.muni.properties.FIRE_CENTRE_NAME).toBe('Kamloops Fire Centre');
+  }));
+
+  it('drops the municipality and preserves bans when tapped point is outside the municipality polygon', fakeAsync(() => {
+    const fetchSpy = spyOn(window, 'fetch');
+    const featureSet: Record<string, any> = {
+      muni: {
+        type: 'Feature',
+        layerId: 'bans-and-prohibitions-municipalities',
+        properties: { ADMIN_AREA_NAME: 'City of Kelowna' },
+        geometry: { type: 'Polygon', coordinates: [KELOWNA_RING] },
+      },
+      cat2: { layerId: 'bans-and-prohibitions-cat2', properties: { FIRE_CENTRE_NAME: 'Kamloops' } },
+    };
+    const smk = bansSmk(featureSet);
+    const { component, results } = container(smk);
+    component.initMap();
+    flushMicrotasks();
+
+    smk.fire('startedIdentify', OUTSIDE_KELOWNA);
+    smk.fire('finishedIdentify', OUTSIDE_KELOWNA);
+    tick(500);
+
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(Object.keys(results[0].r)).toEqual(['cat2']);
+  }));
+});

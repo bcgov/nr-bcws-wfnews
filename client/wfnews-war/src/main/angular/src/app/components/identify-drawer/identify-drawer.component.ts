@@ -26,6 +26,7 @@ import {
   showPanel,
 } from '@app/utils';
 import {
+  BAN_LAYER_IDS,
   IdentifyResults,
   LOCAL_AUTHORITY_LAYER_IDS,
   clearIdentifyOnMap,
@@ -354,7 +355,7 @@ export class IdentifyDrawerComponent implements OnChanges, OnDestroy {
     return (
       !this.shareableLayers() ||
       layerId === 'area-restrictions' ||
-      layerId.includes('bans-and-prohibitions')
+      BAN_LAYER_IDS.includes(layerId)
     );
   }
 

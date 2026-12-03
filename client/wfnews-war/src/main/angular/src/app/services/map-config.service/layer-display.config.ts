@@ -53,6 +53,11 @@ export function LayerDisplayConfig(mapServices: MapServices) {
       alwaysShowLegend: false,
     },
     {
+      id: 'bans-and-prohibitions-municipalities',
+      isVisible: false,
+      showItem: false,
+    },
+    {
       id: 'bans-and-prohibitions-cat1',
       isVisible: false,
       class: 'smk-inline-legend',

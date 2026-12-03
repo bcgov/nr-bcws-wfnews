@@ -1,5 +1,5 @@
 import { Component, EventEmitter, Input, Output } from '@angular/core';
-import { IdentifyResults, displayWildfireName, firePerimeterStatusLayer } from '@app/utils/identify-results';
+import { BANS_MUNICIPALITIES_LAYER_ID, IdentifyResults, displayWildfireName, firePerimeterStatusLayer } from '@app/utils/identify-results';
 import { IDENTIFY_VARIANTS, IdentifyLayout, decodeName } from '../identify-variants';
 
 interface ResultGroup {
@@ -45,7 +45,10 @@ export class IdentifyResultListComponent {
     },
     {
       key: 'bansAndProhibitions', title: 'Fire Prohibitions', icon: () => 'ban.svg',
-      label: (item) => `Fire Prohibition on ${item.title}` + (this.variant.banOpenFires ? ' Open Fires' : ''),
+      label: (item) =>
+        item.layerId === BANS_MUNICIPALITIES_LAYER_ID
+          ? item.properties?.ADMIN_AREA_NAME || item.title
+          : `Fire Prohibition on ${item.title}` + (this.variant.banOpenFires ? ' Open Fires' : ''),
     },
     {
       key: 'dangerRatings', title: 'Fire Danger Rating',

@@ -46,6 +46,17 @@ describe('IdentifyActionsService zoomTarget', () => {
     expect(agol.getDangerRatings).not.toHaveBeenCalled();
   });
 
+  it('fits the identify area of a bans-and-prohibitions municipality without calling AGOL', async () => {
+    const item = {
+      layerId: 'bans-and-prohibitions-municipalities',
+      _identifyPoint: TAP,
+      properties: { ADMIN_AREA_NAME: 'City of Kamloops' },
+      geometry: { type: 'Polygon', coordinates: [RING] },
+    };
+
+    expect(await service.zoomTarget(item)).toEqual({ type: 'area', rings: [RING] });
+  });
+
   it('asks AGOL when the identify answer has no area', async () => {
     const item = { layerId: 'danger-rating', _identifyPoint: TAP, properties: { PROT_DR_SYSID: 122 } };
 

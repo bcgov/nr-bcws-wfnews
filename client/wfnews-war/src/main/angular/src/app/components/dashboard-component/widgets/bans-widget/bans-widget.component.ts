@@ -10,7 +10,10 @@ import { Router } from '@angular/router';
 import { ResourcesRoutes } from '@app/utils';
 import {
   compactSld,
+  getBanMunicipalitiesFeatureCollection,
+  loadBanMunicipalities,
   prohibitionCategoryCqlFilter,
+  prohibitionMunicipalitiesPreviewLayer,
 } from '@app/utils/prohibition-categories';
 import { MapConfigService } from '@app/services/map-config.service';
 import { AppConfigService } from '@wf1/core-ui';
@@ -24,6 +27,7 @@ export class BansWidget implements OnInit, AfterViewInit {
   public startupComplete = false;
   public map: any = null;
   mapConfig = null;
+  private municipalities: ReturnType<typeof getBanMunicipalitiesFeatureCollection> | null = null;
   bansRestrictionsUrl = this.appConfigService.getConfig().externalAppConfig['bansRestrictionsUrl'].toString();
 
   constructor(
@@ -50,7 +54,13 @@ export class BansWidget implements OnInit, AfterViewInit {
         .get('assets/js/smk/' + name, { responseType: 'text' })
         .toPromise();
 
-    Promise.all([sld('bans-cat1.sld'), sld('bans-cat2.sld'), sld('bans-cat3.sld')])
+    this.municipalities = getBanMunicipalitiesFeatureCollection(databcUrl);
+
+    Promise.all([
+      sld('bans-cat1.sld'),
+      sld('bans-cat2.sld'),
+      sld('bans-cat3.sld'),
+    ])
       .then(([cat1sld, cat2sld, cat3sld]) => {
         // SMK's wms layer takes the SLD and the CQL filter, so each of the
         // three categories is a layer in the config.
@@ -70,6 +80,7 @@ export class BansWidget implements OnInit, AfterViewInit {
         return this.mapConfigService.getPreviewMapConfig({
           maxZoom: 10,
           layers: [
+            prohibitionMunicipalitiesPreviewLayer(),
             category('bans-cat3', cat3sld, prohibitionCategoryCqlFilter(3)),
             category('bans-cat2', cat2sld, prohibitionCategoryCqlFilter(2)),
             category('bans-cat1', cat1sld, prohibitionCategoryCqlFilter(1)),
@@ -85,6 +96,7 @@ export class BansWidget implements OnInit, AfterViewInit {
 
   initMap(smk: any) {
     this.map = smk.$viewer.map;
+    loadBanMunicipalities(smk, this.municipalities);
     this.cdr.detectChanges();
   }
 

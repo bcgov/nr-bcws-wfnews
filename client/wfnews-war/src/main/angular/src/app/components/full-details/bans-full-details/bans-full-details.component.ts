@@ -13,8 +13,11 @@ import { PublishedIncidentService } from '@app/services/published-incident-servi
 import { ResourcesRoutes, convertToDateYear, setDisplayColor } from '@app/utils';
 import {
   compactSld,
+  getBanMunicipalitiesFeatureCollection,
+  loadBanMunicipalities,
   parseProhibitionCategories,
   prohibitionCategoryCqlFilter,
+  prohibitionMunicipalitiesPreviewLayer,
 } from '@app/utils/prohibition-categories';
 import { FullDetailsMapService } from '@app/services/full-details-map.service';
 import { MapConfigService } from '@app/services/map-config.service';
@@ -116,6 +119,15 @@ export class BansFullDetailsComponent implements OnInit {
     if (isCat1) {
       layers.push(category('bans-cat1', cat1sld, prohibitionCategoryCqlFilter(1)));
     }
+    let municipalities: ReturnType<typeof getBanMunicipalitiesFeatureCollection> | null = null;
+    if (layers.length > 0) {
+      layers.unshift(prohibitionMunicipalitiesPreviewLayer());
+      municipalities = getBanMunicipalitiesFeatureCollection(databcUrl, {
+        isCat1,
+        isCat2,
+        isCat3,
+      });
+    }
 
     const cfg = await this.mapConfigService.getPreviewMapConfig({
       extent: ringsToExtent(ban?.geometry?.rings),
@@ -127,6 +139,7 @@ export class BansFullDetailsComponent implements OnInit {
       .pipe(filter((v) => !!v), take(1))
       .toPromise();
     this.map = smk.$viewer.map;
+    loadBanMunicipalities(smk, municipalities);
 
     try {
       const incidents = await this.publishedIncidentService
