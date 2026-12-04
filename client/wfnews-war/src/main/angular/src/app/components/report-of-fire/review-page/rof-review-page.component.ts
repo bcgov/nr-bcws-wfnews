@@ -4,7 +4,6 @@ import {
   ChangeDetectorRef,
   Component
 } from '@angular/core';
-import { MatSnackBar } from '@angular/material/snack-bar';
 import { ReportOfFirePage } from '@app/components/report-of-fire/report-of-fire.component';
 import { LocationService } from '@app/services/location.service';
 import {
@@ -45,6 +44,10 @@ export class RoFReviewPage extends RoFPage implements AfterViewInit {
   mapConfig = null;
   currentLocation: any;
   submitting: boolean = false;
+  /** The last submit left the report neither at BCWS nor on the device. */
+  notSaved = false;
+  notSavedTitle: string;
+  notSavedMessage: string;
   public constructor(
     private reportOfFirePage: ReportOfFirePage,
     private connectivityService: ConnectivityService,
@@ -52,7 +55,6 @@ export class RoFReviewPage extends RoFPage implements AfterViewInit {
     private cdr: ChangeDetectorRef,
     private reportOfFireService: ReportOfFireService,
     private mapConfigService: MapConfigService,
-    protected snackbarService: MatSnackBar,
   ) {
     super();
   }
@@ -63,6 +65,8 @@ export class RoFReviewPage extends RoFPage implements AfterViewInit {
 
   initialize(data: any, index: number, reportOfFire: ReportOfFire) {
     super.initialize(data, index, reportOfFire);
+    this.notSavedTitle = data.notSavedTitle;
+    this.notSavedMessage = data.notSavedMessage;
     this.reportOfFirePages = ConfigJson.pages;
     const pagesToRemove = [
       'first-page',
@@ -359,25 +363,32 @@ export class RoFReviewPage extends RoFPage implements AfterViewInit {
       rofResource.submissionID = uniqueID;
       rofResource.submittedTimestamp = new Date().getTime().toString();
 
-      await this.reportOfFireService.saveReportOfFire(
+      const result = await this.reportOfFireService.saveReportOfFire(
         rofResource,
         this.reportOfFire.image1,
         this.reportOfFire.image2,
         this.reportOfFire.image3,
       );
       this.submitting = false;
-      this.next();
+      // Stay here, so the report is still on screen for Try again.
+      this.notSaved = result === 'notSaved';
+      if (!this.notSaved) {
+        this.reportOfFirePage.submitResult = result;
+        this.next();
+      }
     } catch (err) {
+      // Nothing says the report was sent or saved, so the user gets the same way out.
+      console.error('Report of Fire submit failed', err);
       this.submitting = false;
-      this.snackbarService.open(
-        'Failed to submit Report Of Fire: ' + JSON.stringify(err.message || err),
-        'OK',
-        { duration: 10000, panelClass: 'snackbar-error' },
-      );
+      this.notSaved = true;
     } finally {
       this.cdr.detectChanges();
     }
   }
+  callToReport() {
+    this.reportOfFirePage.openCallPage('review-page');
+  }
+
   nullEmptyStrings(value: string) {
     return !value ? null : value;
   }
