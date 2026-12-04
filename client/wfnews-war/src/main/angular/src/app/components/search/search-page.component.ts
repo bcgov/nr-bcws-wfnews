@@ -5,6 +5,7 @@ import { LocationService } from '@app/services/location.service';
 import { PublishedIncidentService } from '@app/services/published-incident-service';
 import { PlaceData } from '@app/services/wfnews-map.service/place-data';
 import { haversineDistance } from '@app/services/wfnews-map.service/util';
+import { loadRecentSearches, removeRecentSearch } from '@app/utils/recent-search';
 
 type GeocoderDefaults = string | null | undefined;
 export class GeocoderAddress {
@@ -66,16 +67,7 @@ export class SearchPageComponent implements OnInit {
   async ngOnInit(): Promise<void> {
     await this.checkUserLocation();
     // fetch local storage for recent data
-    if (localStorage.getItem('recent-search') != null) {
-      try {
-        this.recentData = (
-          JSON.parse(localStorage.getItem('recent-search')) as SearchResult[]
-        ).filter((r) => r?.type);
-      } catch (err) {
-        console.error(err);
-        // carry on with the empty array
-      }
-    }
+    this.recentData = loadRecentSearches<SearchResult>();
 
     // pre-load fires of note for the province
     this.publishedIncidentService
@@ -404,19 +396,6 @@ this.userLocationChecked = true;
   }
 
   removeFromRecent(index: number) {
-    if (localStorage.getItem('recent-search') != null) {
-      try {
-        this.recentData = JSON.parse(
-          localStorage.getItem('recent-search'),
-        ) as SearchResult[];
-        // remove the item from the list
-        this.recentData.splice(index, 1);
-        localStorage.setItem('recent-search', JSON.stringify(this.recentData));
-      } catch (err) {
-        console.error(err);
-        // ignore, clear data
-        this.recentData = [];
-      }
-    }
+    this.recentData = removeRecentSearch<SearchResult>(index);
   }
 }
