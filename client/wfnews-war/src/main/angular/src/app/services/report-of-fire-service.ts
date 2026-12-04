@@ -33,6 +33,9 @@ export interface ReportOfFireType {
   image3?: Photo | GalleryPhoto;
 }
 
+/** What the user's report became at submit: at BCWS, in the Offline Queue, or neither. */
+export type RofSubmitResult = 'sent' | 'queued' | 'notSaved';
+
 @Injectable({
   providedIn: 'root',
 })
@@ -54,7 +57,7 @@ export class ReportOfFireService {
     image1: Photo | GalleryPhoto,
     image2: Photo | GalleryPhoto,
     image3: Photo | GalleryPhoto,
-  ): Promise<any> {
+  ): Promise<RofSubmitResult> {
     const rofUrl = this.appConfigService.getConfig().rest['fire-report-api'];
     const resource = JSON.stringify(reportOfFire);
     // if the device's location is not populated use the fire location to set image GPS coordinates
@@ -79,7 +82,6 @@ export class ReportOfFireService {
       formData.append('image3', await this.convertToBase64(image3));
     }
 
-    // A queue write error is not caught here: the caller must know the report is not saved.
     let online = true;
     try {
       online = await this.connectivityService.checkOnlineStatus();
@@ -87,8 +89,7 @@ export class ReportOfFireService {
       console.error('Error checking online status for ROF submission', error);
     }
     if (!online) {
-      await this.submitToStorage(formData);
-      return;
+      return this.queue(formData);
     }
 
     let response: Response;
@@ -98,28 +99,34 @@ export class ReportOfFireService {
         body: formData,
       });
     } catch (error) {
-      console.error(error);
+      console.error('Report of Fire send failed', error);
+      return this.queue(formData);
+    }
+
+    if (!response.ok) {
+      return this.queue(formData);
+    }
+
+    // A retry of a queued report must not be sent again by Sync.
+    if (reportOfFire?.submissionID) {
+      await this.offlineReportQueue
+        .remove(reportOfFire.submissionID)
+        .catch((error) => console.error('Error removing sent report from the queue', error));
+      await this.nativeReportSender.cancel(reportOfFire.submissionID);
+      this.recordSent(reportOfFire.submissionID, Number(reportOfFire.submittedTimestamp) || Date.now(), 'direct');
+    }
+    return 'sent';
+  }
+
+  // notSaved means the report is neither at BCWS nor on the device.
+  private async queue(formData: FormData): Promise<RofSubmitResult> {
+    try {
       await this.submitToStorage(formData);
-      return {
-        success: false,
-        message: 'An error occurred while submitting the report',
-      };
+      return 'queued';
+    } catch (error) {
+      console.error('Report of Fire queue write failed', error);
+      return 'notSaved';
     }
-
-    if (response.ok) {
-      // A retry of a queued report must not be sent again by Sync.
-      if (reportOfFire?.submissionID) {
-        await this.offlineReportQueue
-          .remove(reportOfFire.submissionID)
-          .catch((error) => console.error('Error removing sent report from the queue', error));
-        await this.nativeReportSender.cancel(reportOfFire.submissionID);
-        this.recordSent(reportOfFire.submissionID, Number(reportOfFire.submittedTimestamp) || Date.now(), 'direct');
-      }
-      return { success: true, message: 'Report submitted successfully' };
-    }
-
-    await this.submitToStorage(formData);
-    return { success: false, message: JSON.stringify(response) };
   }
 
   async blobToBase64(url): Promise<string> {
