@@ -1,0 +1,24 @@
+// The permission dialog sizes a mat-icon; this dialog shows the warning as an img.
+.content .icon img {
+  width: 68px;
+  height: 68px;
+}
+
+// The time names the report, so it reads darker than the message.
+.content p.submitted {
+  color: #242424;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+
+.content .submitted-times {
+  margin: 0 0 16px;
+  padding-left: 20px;
+  color: #242424;
+  font-family: "Noto sans", "BCSans", "Open Sans", Verdana, Arial, sans-serif;
+  font-size: 16px;
+
+  li + li {
+    margin-top: 4px;
+  }
+}
