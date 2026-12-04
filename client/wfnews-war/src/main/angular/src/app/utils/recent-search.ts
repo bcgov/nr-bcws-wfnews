@@ -94,11 +94,9 @@ export function addRecentSearch<T extends RecentSearchItem>(
 }
 
 /** Loads recent searches from storage, healing any stored duplicates. */
-export function loadRecentSearches<T extends RecentSearchItem>(
-  storage: Pick<Storage, 'getItem' | 'setItem'> = localStorage,
-): T[] {
+export function loadRecentSearches<T extends RecentSearchItem>(): T[] {
   try {
-    const raw = storage.getItem(RECENT_SEARCH_STORAGE_KEY);
+    const raw = localStorage.getItem(RECENT_SEARCH_STORAGE_KEY);
     if (raw == null) {
       return [];
     }
@@ -108,7 +106,7 @@ export function loadRecentSearches<T extends RecentSearchItem>(
     }
     const deduped = deduplicateRecentSearches<T>(parsed);
     if (deduped.length !== parsed.length) {
-      storage.setItem(RECENT_SEARCH_STORAGE_KEY, JSON.stringify(deduped));
+      localStorage.setItem(RECENT_SEARCH_STORAGE_KEY, JSON.stringify(deduped));
     }
     return deduped;
   } catch (err) {
@@ -118,12 +116,9 @@ export function loadRecentSearches<T extends RecentSearchItem>(
 }
 
 /** Prepends a selected search result to recent searches in storage without duplicates. */
-export function saveRecentSearch<T extends RecentSearchItem>(
-  item: T,
-  storage: Pick<Storage, 'getItem' | 'setItem'> = localStorage,
-): T[] {
+export function saveRecentSearch<T extends RecentSearchItem>(item: T): T[] {
   try {
-    const raw = storage.getItem(RECENT_SEARCH_STORAGE_KEY);
+    const raw = localStorage.getItem(RECENT_SEARCH_STORAGE_KEY);
     let existing: T[] = [];
     if (raw != null) {
       const parsed = JSON.parse(raw);
@@ -132,7 +127,7 @@ export function saveRecentSearch<T extends RecentSearchItem>(
       }
     }
     const updated = addRecentSearch(existing, item);
-    storage.setItem(RECENT_SEARCH_STORAGE_KEY, JSON.stringify(updated));
+    localStorage.setItem(RECENT_SEARCH_STORAGE_KEY, JSON.stringify(updated));
     return updated;
   } catch (err) {
     console.error(err);
@@ -143,14 +138,13 @@ export function saveRecentSearch<T extends RecentSearchItem>(
 /** Removes a recent search item by index from the normalized list and persists it. */
 export function removeRecentSearch<T extends RecentSearchItem>(
   index: number,
-  storage: Pick<Storage, 'getItem' | 'setItem'> = localStorage,
 ): T[] {
   try {
-    const items = loadRecentSearches<T>(storage);
+    const items = loadRecentSearches<T>();
     if (index >= 0 && index < items.length) {
       items.splice(index, 1);
     }
-    storage.setItem(RECENT_SEARCH_STORAGE_KEY, JSON.stringify(items));
+    localStorage.setItem(RECENT_SEARCH_STORAGE_KEY, JSON.stringify(items));
     return items;
   } catch (err) {
     console.error(err);

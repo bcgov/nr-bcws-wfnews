@@ -7,17 +7,6 @@ import {
   saveRecentSearch,
 } from './recent-search';
 
-function createMemoryStorage(initial: Record<string, string> = {}) {
-  const store = new Map<string, string>(Object.entries(initial));
-  return {
-    getItem: (key: string) => (store.has(key) ? store.get(key) : null),
-    setItem: (key: string, value: string) => {
-      store.set(key, value);
-    },
-    dump: () => store.get(RECENT_SEARCH_STORAGE_KEY),
-  };
-}
-
 const address = (
   title: string,
   subtitle: string,
@@ -50,6 +39,14 @@ const incident = (
 });
 
 describe('recent-search', () => {
+  beforeEach(() => {
+    localStorage.removeItem(RECENT_SEARCH_STORAGE_KEY);
+  });
+
+  afterEach(() => {
+    localStorage.removeItem(RECENT_SEARCH_STORAGE_KEY);
+  });
+
   describe('addRecentSearch', () => {
     it('prepends distinct items and caps at 4 by evicting the oldest', () => {
       let list: RecentSearchItem[] = [];
@@ -180,11 +177,9 @@ describe('recent-search', () => {
         incident('K10003'),
         incident('K10004'),
       ];
-      const storage = createMemoryStorage({
-        [RECENT_SEARCH_STORAGE_KEY]: JSON.stringify(raw),
-      });
+      localStorage.setItem(RECENT_SEARCH_STORAGE_KEY, JSON.stringify(raw));
 
-      const loaded = loadRecentSearches(storage);
+      const loaded = loadRecentSearches();
 
       expect(loaded.length).toBe(4);
       expect(loaded.map((i) => i.title)).toEqual([
@@ -193,37 +188,40 @@ describe('recent-search', () => {
         'K10002',
         'K10003',
       ]);
-      expect(JSON.parse(storage.dump())).toEqual(loaded);
+      expect(JSON.parse(localStorage.getItem(RECENT_SEARCH_STORAGE_KEY))).toEqual(
+        loaded,
+      );
     });
 
     it('returns an empty array when storage is empty or contains malformed JSON', () => {
-      expect(loadRecentSearches(createMemoryStorage())).toEqual([]);
+      expect(loadRecentSearches()).toEqual([]);
 
       spyOn(console, 'error');
-      const malformed = createMemoryStorage({
-        [RECENT_SEARCH_STORAGE_KEY]: '{not-valid-json',
-      });
-      expect(loadRecentSearches(malformed)).toEqual([]);
+      localStorage.setItem(RECENT_SEARCH_STORAGE_KEY, '{not-valid-json');
+      expect(loadRecentSearches()).toEqual([]);
     });
   });
 
   describe('saveRecentSearch and removeRecentSearch', () => {
     it('saves deduplicated items and removes by index against the normalized list', () => {
-      const storage = createMemoryStorage({
-        [RECENT_SEARCH_STORAGE_KEY]: JSON.stringify([
+      localStorage.setItem(
+        RECENT_SEARCH_STORAGE_KEY,
+        JSON.stringify([
           incident('K10001'),
           incident('K10001'),
           incident('K10002'),
         ]),
-      });
+      );
 
-      const saved = saveRecentSearch(incident('K10003'), storage);
+      const saved = saveRecentSearch(incident('K10003'));
       expect(saved.map((i) => i.id)).toEqual(['K10003', 'K10001', 'K10002']);
 
-      const afterRemove = removeRecentSearch(1, storage);
+      const afterRemove = removeRecentSearch(1);
       expect(afterRemove.map((i) => i.id)).toEqual(['K10003', 'K10002']);
       expect(
-        JSON.parse(storage.dump()).map((i: RecentSearchItem) => i.id),
+        JSON.parse(localStorage.getItem(RECENT_SEARCH_STORAGE_KEY)).map(
+          (i: RecentSearchItem) => i.id,
+        ),
       ).toEqual(['K10003', 'K10002']);
     });
   });
