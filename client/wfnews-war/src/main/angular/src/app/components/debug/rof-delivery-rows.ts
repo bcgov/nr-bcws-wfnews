@@ -1,4 +1,9 @@
-import { QueuedReportState, RofDeliveryState, SentReportState } from '@app/services/rof-delivery-state';
+import {
+  NotDeliveredReportState,
+  QueuedReportState,
+  RofDeliveryState,
+  SentReportState,
+} from '@app/services/rof-delivery-state';
 
 /** `detail` is the Submission ID. Only Copy all shows it: support needs it to search the server log. */
 export interface DeliveryRow {
@@ -32,7 +37,30 @@ export function rofDeliveryRows(
   for (const item of [...state.recentSent].reverse()) {
     rows.push({ label: formatDate(item.submittedAt), value: sentStatus(item, formatTime), detail: item.submissionID });
   }
+
+  // Only when there is one, so a normal phone shows the same rows as before.
+  if (state.notDelivered.length) {
+    rows.push({ label: 'Not delivered', value: String(state.notDelivered.length) });
+    for (const item of [...state.notDelivered].reverse()) {
+      rows.push({ label: formatDate(item.submittedAt), value: notDeliveredStatus(item, formatTime), detail: item.submissionID });
+    }
+  }
   return rows;
+}
+
+function notDeliveredStatus(item: NotDeliveredReportState, formatTime: DateFormat): string {
+  const why = item.reason === 'rejected' ? 'Refused by the server' : 'Not sent within 24 hours';
+  return `${why} at ${formatTime(item.lostAt)}${item.notified ? ', user told' : ''}${outcomeOf(item)}`;
+}
+
+function outcomeOf(item: NotDeliveredReportState): string {
+  if (item.resent) {
+    return ', sent again';
+  }
+  if (item.kept && item.discarded) {
+    return ', copy discarded';
+  }
+  return item.kept ? ', copy kept' : '';
 }
 
 function queuedStatus(item: QueuedReportState): string {

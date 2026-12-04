@@ -10,9 +10,12 @@ export interface OfflineReport {
   image1?: string;
   image2?: string;
   image3?: string;
+  /** The wizard answers as JSON, without photos; the Review page reads them back on a resend. */
+  form?: string;
 }
 
 export const OFFLINE_REPORT_QUEUE_KEY = 'offlineReportQueue';
+export const KEPT_REPORTS_KEY = 'rofKeptReports';
 // The one-report store from before the queue. Its value is read once, then removed.
 export const LEGACY_OFFLINE_REPORT_KEY = 'offlineReportData';
 
@@ -55,6 +58,30 @@ export class OfflineReportQueueService {
           : item,
       ),
     );
+  }
+
+  /** Holds an expired report, so the user can review it and send it again. */
+  keep(item: OfflineReport): Promise<void> {
+    return this.updateKept((kept) => [...kept.filter((k) => k.submissionID !== item.submissionID), item]);
+  }
+
+  async kept(submissionID: string): Promise<OfflineReport | undefined> {
+    return (await this.listKept()).find((item) => item.submissionID === submissionID);
+  }
+
+  listKept(): Promise<OfflineReport[]> {
+    return this.run(async () => (await this.storage.get(KEPT_REPORTS_KEY)) ?? []);
+  }
+
+  removeKept(submissionID: string): Promise<void> {
+    return this.updateKept((kept) => kept.filter((item) => item.submissionID !== submissionID));
+  }
+
+  private updateKept(change: (kept: OfflineReport[]) => OfflineReport[]): Promise<void> {
+    return this.run(async () => {
+      const kept: OfflineReport[] = (await this.storage.get(KEPT_REPORTS_KEY)) ?? [];
+      await this.storage.set(KEPT_REPORTS_KEY, change(kept));
+    });
   }
 
   private update(change: (queue: OfflineReport[]) => OfflineReport[]): Promise<void> {

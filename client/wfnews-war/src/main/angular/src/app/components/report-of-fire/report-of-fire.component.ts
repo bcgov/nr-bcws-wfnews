@@ -10,7 +10,7 @@ import {
   ViewContainerRef,
 } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import {
   ConfirmationDialogComponent,
   confirmationDialogConfig,
@@ -31,7 +31,9 @@ import { RoFReviewPage } from './review-page/rof-review-page.component';
 import { RoFSimpleQuestionPage } from './simple-question-page/rof-simple-question-page.component';
 import { RoFTitlePage } from './title-page/rof-title-page.component';
 import { ConnectivityService } from '@app/services/connectivity.service';
-import { RofSubmitResult } from '@app/services/report-of-fire-service';
+import { ReportOfFireService, RofSubmitResult } from '@app/services/report-of-fire-service';
+import { ROF_DISCARD_CONFIRM } from './not-delivered-dialog/rof-not-delivered-dialog.component';
+import { originalIdentity, restoreReport } from './restore-report';
 
 enum PageOperation {
   Next = 1,
@@ -63,6 +65,8 @@ export class ReportOfFirePage implements OnInit, AfterContentInit {
   public progressSteps = [];
   /** Set by the Review page before it moves on, read by the Confirmation Page. */
   public submitResult: RofSubmitResult;
+  /** Set while the user reviews a kept report: the resend keeps its ID and time. */
+  public resendOf: { submissionID: string; submittedTimestamp: string } | null = null;
 
   /**
    * The shell picks its layout with this test, not with a CSS width: a phone on its
@@ -84,6 +88,8 @@ export class ReportOfFirePage implements OnInit, AfterContentInit {
     protected cdr: ChangeDetectorRef,
     private connectivityService: ConnectivityService,
     protected dialog: MatDialog,
+    private route: ActivatedRoute,
+    private reportOfFireService: ReportOfFireService,
   ) {
     this.pageComponents = [];
   }
@@ -189,6 +195,33 @@ export class ReportOfFirePage implements OnInit, AfterContentInit {
       this.pageComponents.find((c) => c.instance.isStartPage) ||
       this.pageComponents[0];
     this.selectPage(this.currentPage.instance.id, PageOperation.Next);
+    // The lost-report popup sends the user straight to the call instructions.
+    if (this.route.snapshot.queryParamMap.get('page') === 'call-page') {
+      this.openCallPage();
+    }
+    const resend = this.route.snapshot.queryParamMap.get('resend');
+    if (resend) {
+      this.startResend(resend);
+    }
+  }
+
+  /** Review report on the popup: the kept report, filled in again, on the Review page. */
+  async startResend(submissionID: string) {
+    const item = await this.reportOfFireService.keptReport(submissionID);
+    if (!item) {
+      // Nothing to review, so the call page is the way left to report it.
+      this.reportOfFireService.discardNotDelivered([submissionID]);
+      this.openCallPage();
+      return;
+    }
+    Object.assign(this.reportOfFire, restoreReport(item));
+    this.resendOf = originalIdentity(item);
+    this.selectPage('review-page', PageOperation.Next);
+    // A map built before the report was filled in shows no fire; a new config rebuilds it.
+    const review = this.currentPage.instance as RoFReviewPage;
+    if (review.mapConfig) {
+      review.loadMap();
+    }
   }
 
   /**
@@ -371,6 +404,8 @@ export class ReportOfFirePage implements OnInit, AfterContentInit {
       this.edit('review-page');
       this.isEditMode = false;
       this.cdr.detectChanges();
+    } else if (this.resendOf) {
+      this.confirmDiscard();
     } else {
       const dialogRef = this.dialog.open(ConfirmationDialogComponent, {
         ...confirmationDialogConfig,
@@ -389,6 +424,20 @@ export class ReportOfFirePage implements OnInit, AfterContentInit {
         }
       });
     }
+  }
+
+  // Leaving a kept report without Submit or Call is the same as Close on the popup.
+  private confirmDiscard() {
+    this.dialog
+      .open(ConfirmationDialogComponent, { ...confirmationDialogConfig, data: ROF_DISCARD_CONFIRM })
+      .afterClosed()
+      .subscribe((result) => {
+        if (result?.confirm) {
+          this.reportOfFireService.discardNotDelivered([this.resendOf.submissionID]);
+          this.resendOf = null;
+          this.locationService.back();
+        }
+      });
   }
 
   /**

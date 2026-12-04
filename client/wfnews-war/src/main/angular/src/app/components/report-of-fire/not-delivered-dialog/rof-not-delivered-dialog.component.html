@@ -1,0 +1,22 @@
+<div class="content" role="alertdialog" aria-labelledby="rof-not-delivered-title">
+  <div class="title" id="rof-not-delivered-title">{{ title }}</div>
+  <div class="icon">
+    <img alt="" src="/assets/images/svg-icons/custom_warning.svg">
+  </div>
+  <p *ngIf="submittedLine" class="submitted">{{ submittedLine }}</p>
+  <p>{{ message }}</p>
+  <ng-container *ngIf="many">
+    <p class="submitted">{{ text.submittedMany }}</p>
+    <ul class="submitted-times">
+      <li *ngFor="let time of submittedTimes">{{ time }}</li>
+    </ul>
+  </ng-container>
+  <div class="button-group">
+    <wfnews-button *ngIf="canReview" variant="primary" [fullWidth]="true" [label]="text.action.review"
+      (buttonClicked)="close('review')"></wfnews-button>
+    <wfnews-button *ngIf="!canReview" variant="primary" [fullWidth]="true" [label]="text.action.call"
+      iconPath="/assets/images/svg-icons/phone.svg" (buttonClicked)="close('call')"></wfnews-button>
+    <wfnews-button variant="secondary" [fullWidth]="true" [label]="text.action.close"
+      (buttonClicked)="close('close')"></wfnews-button>
+  </div>
+</div>
