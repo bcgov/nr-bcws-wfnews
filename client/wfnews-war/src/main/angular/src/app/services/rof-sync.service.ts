@@ -6,6 +6,7 @@ import { BackgroundTask } from '@capawesome/capacitor-background-task';
 import { ConnectivityService } from './connectivity.service';
 import { OfflineReportQueueService } from './offline-report-queue.service';
 import { ReportOfFireService } from './report-of-fire-service';
+import { RofNotDeliveredNotice } from './rof-not-delivered-notice.service';
 
 export const SYNC_INTERVAL_MS = 60_000;
 
@@ -42,6 +43,7 @@ export class RofSyncService {
     private queue: OfflineReportQueueService,
     private plugins: RofSyncPlugins,
     private zone: NgZone,
+    private notice: RofNotDeliveredNotice,
   ) {}
 
   async start(): Promise<void> {
@@ -49,6 +51,7 @@ export class RofSyncService {
       return;
     }
     this.started = true;
+    this.notice.start();
 
     try {
       await this.plugins.app.addListener('resume', () => {
@@ -75,7 +78,11 @@ export class RofSyncService {
   sync(): Promise<void> {
     // A trigger during a Sync joins it, so two triggers send one ping.
     if (!this.running) {
-      this.running = this.runSync().finally(() => (this.running = null));
+      // Each Sync can expire or reject a report, so each one ends with the popup check.
+      this.running = this.runSync().finally(() => {
+        this.running = null;
+        this.notice.check();
+      });
     }
     return this.running;
   }

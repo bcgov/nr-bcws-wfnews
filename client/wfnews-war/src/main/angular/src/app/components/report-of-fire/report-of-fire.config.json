@@ -472,6 +472,8 @@
       "message": "Please review your answers and submit your report.",
       "notSavedTitle": "Your report was not sent",
       "notSavedMessage": "Your device was unable to send or save this report. This could be because your device is low on storage. Please call to report.",
+      "resendTitle": "Your report was not sent",
+      "resendMessage": "You can review the details of this report and attempt to submit it again.",
       "allowSkip": false,
       "allowExit": true,
       "showProgress": false,
