@@ -10,7 +10,6 @@ export interface RofNotDeliveredDialogData {
 
 export type RofNotDeliveredDialogResult = 'review' | 'call' | 'close';
 
-// Based on the WFNEWS-3024 approved text; the changes since then await approval.
 export const ROF_NOT_DELIVERED_TEXT = {
   title: {
     one: 'Your report was not sent',
