@@ -122,7 +122,7 @@ export class RoFPermissionsPage extends RoFPage implements OnDestroy {
   }
 
   openCallPage(): void {
-    this.reportOfFirePage.selectPage('call-page', null, false);
+    this.reportOfFirePage.openCallPage();
   }
 
   nextPage() {

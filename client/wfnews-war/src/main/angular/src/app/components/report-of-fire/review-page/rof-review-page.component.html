@@ -1,4 +1,4 @@
-<div class="page-content">
+<div class="page-content" [class.not-saved]="notSaved">
   <div class="rof-text-primary-header">{{ title }}</div>
   <div class="rof-text-secondary-header">{{ message }}</div>
   <div class="divider"></div>
@@ -72,12 +72,19 @@
       </div>
     </div>
 
-    <div class="rof-button-container submit-button-row">
-      <wfnews-button variant="primary" size="large" label="Submit Report" [disabled]="submitting"
+    <div class="rof-button-container submit-button-row" [class.not-saved]="notSaved">
+      <permission-banner *ngIf="notSaved" [heading]="notSavedTitle" [message]="notSavedMessage">
+      </permission-banner>
+      <wfnews-button variant="primary" size="large" [label]="notSaved ? 'Try again' : 'Submit Report'"
+        [disabled]="submitting"
         [iconPathEnd]="submitting ? null : '/assets/images/svg-icons/send.svg'"
         (buttonClicked)="submitRof()">
         <mat-spinner iconEnd *ngIf="submitting" [diameter]="20" [color]="'accent'"></mat-spinner>
       </wfnews-button>
+      <!-- Disabled while a submit runs: its next() would leave the call page. -->
+      <wfnews-button *ngIf="notSaved" variant="secondary" size="large" label="Call to report"
+        iconPath="/assets/images/svg-icons/phone.svg" [disabled]="submitting"
+        (buttonClicked)="callToReport()"></wfnews-button>
       <div *ngIf="submitting" class="submitting-text">
         This may take a few moments.<br>
         Please stay on this screen.

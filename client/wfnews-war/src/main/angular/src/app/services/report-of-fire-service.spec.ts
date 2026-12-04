@@ -1,7 +1,7 @@
 import * as P from 'piexifjs';
 import { OfflineReport, OfflineReportQueueService } from './offline-report-queue.service';
 import { ReportOfFireService } from './report-of-fire-service';
-import { FakeIonicStorage, ionicStorageOver, rejectionOf } from './testing/fake-ionic-storage';
+import { FakeIonicStorage, ionicStorageOver } from './testing/fake-ionic-storage';
 
 /**
  * Regression coverage for the EXIF handling that Report of Fire photos pass through.
@@ -149,10 +149,15 @@ describe('ReportOfFireService.saveReportOfFire', () => {
     );
   }
 
+  it('answers sent when the server accepts the report', async () => {
+    expect(await submit('a')).toBe('sent');
+    expect(await queue.list()).toEqual([]);
+  });
+
   it('queues an offline report and does not send it', async () => {
     online.value = false;
 
-    await submit('a');
+    expect(await submit('a')).toBe('queued');
 
     expect(fetchSpy).not.toHaveBeenCalled();
     expect((await queue.list()).map((item) => item.submissionID)).toEqual(['a']);
@@ -192,7 +197,7 @@ describe('ReportOfFireService.saveReportOfFire', () => {
     await submit('a');
 
     online.value = true;
-    await submit('b');
+    expect(await submit('b')).toBe('sent');
 
     expect(fetchSpy).toHaveBeenCalledTimes(1);
     expect(sentSubmissionId(fetchSpy.calls.mostRecent())).toBe('b');
@@ -201,16 +206,14 @@ describe('ReportOfFireService.saveReportOfFire', () => {
   it('queues a report when the send throws', async () => {
     fetchSpy.and.callFake(() => Promise.reject(new TypeError('Failed to fetch')));
 
-    const result = await submit('a');
-
-    expect(result).toEqual(jasmine.objectContaining({ success: false }));
+    expect(await submit('a')).toBe('queued');
     expect((await queue.list()).length).toBe(1);
   });
 
   it('queues a report when the server answers 500', async () => {
     fetchSpy.and.returnValue(Promise.resolve(new Response('{}', { status: 500 })));
 
-    await submit('a');
+    expect(await submit('a')).toBe('queued');
 
     expect((await queue.list()).length).toBe(1);
   });
@@ -223,11 +226,20 @@ describe('ReportOfFireService.saveReportOfFire', () => {
     expect(await queue.list()).toEqual([]);
   });
 
-  it('rejects when the queue write fails', async () => {
+  it('answers notSaved when the queue write fails offline', async () => {
     online.value = false;
     spyOn(queue, 'add').and.callFake(() => Promise.reject(new Error('QuotaExceededError')));
 
-    expect((await rejectionOf(submit('a'))).message).toBe('QuotaExceededError');
+    expect(await submit('a')).toBe('notSaved');
+    expect(queue.add).toHaveBeenCalledTimes(1);
+  });
+
+  it('answers notSaved when the send fails and the queue write fails', async () => {
+    fetchSpy.and.returnValue(Promise.resolve(new Response('{}', { status: 500 })));
+    spyOn(queue, 'add').and.callFake(() => Promise.reject(new Error('QuotaExceededError')));
+
+    expect(await submit('a')).toBe('notSaved');
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 
   // Ordinary words that the old SQL word filter stopped with no send and no save.
@@ -243,7 +255,7 @@ describe('ReportOfFireService.saveReportOfFire', () => {
       expect(fetchSpy).toHaveBeenCalledTimes(1);
       const body = fetchSpy.calls.mostRecent().args[1].body as FormData;
       expect(JSON.parse(body.get('resource') as string).otherInfo).toBe(otherInfo);
-      expect(result).toEqual(jasmine.objectContaining({ success: true }));
+      expect(result).toBe('sent');
     });
   }
 });

@@ -31,6 +31,7 @@ import { RoFReviewPage } from './review-page/rof-review-page.component';
 import { RoFSimpleQuestionPage } from './simple-question-page/rof-simple-question-page.component';
 import { RoFTitlePage } from './title-page/rof-title-page.component';
 import { ConnectivityService } from '@app/services/connectivity.service';
+import { RofSubmitResult } from '@app/services/report-of-fire-service';
 
 enum PageOperation {
   Next = 1,
@@ -60,6 +61,8 @@ export class ReportOfFirePage implements OnInit, AfterContentInit {
   public showProgress = false;
   public isEditMode = false;
   public progressSteps = [];
+  /** Set by the Review page before it moves on, read by the Confirmation Page. */
+  public submitResult: RofSubmitResult;
 
   /**
    * The shell picks its layout with this test, not with a CSS width: a phone on its
@@ -306,8 +309,8 @@ export class ReportOfFirePage implements OnInit, AfterContentInit {
     this.showProgress = this.currentPage.instance.showProgress;
     if (this.currentPage.instance.offLineMessage) {
       switch (pageId) {
+        // The Confirmation Page shows the submit result, not the network state now.
         case 'first-page':
-        case 'final-page':
           const rofTitlePageComponent = this.currentPage
             .instance as RoFTitlePage;
           rofTitlePageComponent.checkOnlineStatus();
@@ -402,6 +405,15 @@ export class ReportOfFirePage implements OnInit, AfterContentInit {
     ) {
       this.currentPage.instance.skip();
     }
+  }
+
+  /** Cancel on the call page goes back to the page that opened it. */
+  openCallPage(returnTo = 'first-page') {
+    const callPage = this.pageComponents.find((c) => c.instance.id === 'call-page');
+    if (callPage) {
+      callPage.instance.previousId = returnTo;
+    }
+    this.selectPage('call-page', null, false);
   }
 
   edit(pageId) {

@@ -35,11 +35,21 @@ export class RoFTitlePage extends RoFPage {
     this.closeButton = data.closeButton;
     this.messages = this.message.split('\n');
     this.offLineMessages = this.offLineMessage.split('\n');
-    this.offLine = !window.navigator.onLine;
+    if (this.id !== 'final-page') {
+      this.offLine = !window.navigator.onLine;
+    }
+  }
+
+  // Say "received" only when the server took the report; anything else was queued.
+  onShown() {
+    if (this.id === 'final-page') {
+      this.offLine = this.reportOfFirePage.submitResult !== 'sent';
+      this.cdr.detectChanges();
+    }
   }
 
   openCallPage() {
-    this.reportOfFirePage.selectPage('call-page', null, false);
+    this.reportOfFirePage.openCallPage();
   }
 
   async startReport() {
