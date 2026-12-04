@@ -309,7 +309,6 @@ export class ReportOfFirePage implements OnInit, AfterContentInit {
     this.showProgress = this.currentPage.instance.showProgress;
     if (this.currentPage.instance.offLineMessage) {
       switch (pageId) {
-        // The Confirmation Page shows the submit result, not the network state now.
         case 'first-page':
           const rofTitlePageComponent = this.currentPage
             .instance as RoFTitlePage;
