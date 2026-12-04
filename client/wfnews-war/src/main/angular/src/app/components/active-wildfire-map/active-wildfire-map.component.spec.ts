@@ -5,6 +5,8 @@ import {
   MUNICIPALITIES_TYPENAME,
 } from '@app/utils/ban-municipalities-filter';
 import { clearBanMunicipalitiesCache } from '@app/utils/prohibition-categories';
+import { RECENT_SEARCH_STORAGE_KEY } from '@app/utils/recent-search';
+import { of } from 'rxjs';
 import { ActiveWildfireMapComponent } from './active-wildfire-map.component';
 
 const POSITION = { coords: { latitude: 48.4, longitude: -123.4 } };
@@ -244,5 +246,94 @@ describe('ActiveWildfireMapComponent initMap bans municipalities sync', () => {
     expect(muniLayer.clear).toHaveBeenCalledTimes(1);
     expect(setItemVisible).toHaveBeenCalledTimes(2);
     expect(setItemVisible).toHaveBeenCalledWith('bans-and-prohibitions-municipalities', false);
+  });
+});
+
+describe('ActiveWildfireMapComponent openSearchPage recent searches', () => {
+  beforeEach(() => {
+    localStorage.removeItem(RECENT_SEARCH_STORAGE_KEY);
+  });
+
+  afterEach(() => {
+    localStorage.removeItem(RECENT_SEARCH_STORAGE_KEY);
+  });
+
+  function mapForSearch(results: any[]) {
+    let idx = 0;
+    const c: any = Object.create(ActiveWildfireMapComponent.prototype);
+    Object.assign(c, {
+      url: '',
+      snowPlowHelper: () => {},
+      clearSearchMarkers: () => {},
+      responsiveDialog: {
+        open: () => ({
+          afterClosed: () => of(results[idx++]),
+        }),
+      },
+      mapConfigService: {
+        getMapConfig: () => new Promise(() => {}),
+      },
+    });
+    return c;
+  }
+
+  it('does not store duplicates when selecting the same address or incident multiple times', () => {
+    const firstAddress = {
+      id: [-123.36, 48.42],
+      type: 'address',
+      title: '123 Main St',
+      subtitle: 'Victoria',
+      distance: '4',
+      relevance: 1,
+      location: [-123.36, 48.42],
+    };
+    const firstIncident = {
+      id: 'K20637',
+      type: 'incident',
+      title: 'Ross Moore Lake (K20637)',
+      subtitle: 'Kamloops Fire Centre',
+      distance: '12',
+      relevance: 4,
+      location: [-120.3, 50.5],
+    };
+    const sameAddressAgain = {
+      id: [-123.36, 48.42],
+      type: 'address',
+      title: '123 Main St',
+      subtitle: 'Victoria',
+      distance: '7',
+      relevance: 4,
+      location: [-123.36, 48.42],
+    };
+    const sameIncidentAgain = {
+      id: 'K20637',
+      type: 'incident',
+      title: 'Ross Moore Lake (K20637)',
+      subtitle: 'Kamloops Fire Centre',
+      distance: '15',
+      relevance: 1,
+      location: [-120.3, 50.5],
+    };
+
+    const c = mapForSearch([
+      firstAddress,
+      firstIncident,
+      sameAddressAgain,
+      sameIncidentAgain,
+    ]);
+
+    c.openSearchPage();
+    c.openSearchPage();
+    c.openSearchPage();
+    c.openSearchPage();
+
+    const stored = JSON.parse(localStorage.getItem(RECENT_SEARCH_STORAGE_KEY));
+    expect(stored.length).toBe(2);
+    expect(stored.map((item: any) => `${item.type}:${item.title}`)).toEqual([
+      'incident:Ross Moore Lake (K20637)',
+      'address:123 Main St',
+    ]);
+    expect(stored[0].distance).toBe('15');
+    expect(stored[1].distance).toBe('7');
   });
 });
