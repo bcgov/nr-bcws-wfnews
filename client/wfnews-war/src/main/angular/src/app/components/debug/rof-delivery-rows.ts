@@ -38,7 +38,6 @@ export function rofDeliveryRows(
     rows.push({ label: formatDate(item.submittedAt), value: sentStatus(item, formatTime), detail: item.submissionID });
   }
 
-  // Only when there is one, so a normal phone shows the same rows as before.
   if (state.notDelivered.length) {
     rows.push({ label: 'Not delivered', value: String(state.notDelivered.length) });
     for (const item of [...state.notDelivered].reverse()) {
