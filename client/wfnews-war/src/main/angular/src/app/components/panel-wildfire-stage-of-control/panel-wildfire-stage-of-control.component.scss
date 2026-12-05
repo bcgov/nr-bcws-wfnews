@@ -115,7 +115,7 @@ mat-tab-group {
 
 section {
   padding: 20px;
-  background-color: #f5f6f9;
+  background-color: #ffffff;
   h1 {
     color: var(--light-labels-1-primary, #000);
     font-family: "Noto sans", "BCSans", "Open Sans", Verdana, Arial, sans-serif;
@@ -142,7 +142,7 @@ section {
     font-style: normal;
     font-weight: 400;
     line-height: 22px; /* 146.667% */
-    letter-spacing: -0.408px;
+    letter-spacing: normal;
     .icon {
       position: relative;
       margin-left: auto;
@@ -160,7 +160,7 @@ section {
       font-style: normal;
       font-weight: 400;
       line-height: 22px; /* 146.667% */
-      letter-spacing: -0.408px;
+      letter-spacing: normal;
     }
     h2 {
       font-size: 15px;

@@ -1,7 +1,18 @@
 <div class="container">
-  <div class="bottom">
-    <div id="panel-details" [ngClass]="showAccordion ? 'details' : 'details close'">
-      <desktop-legend-panel [selectedPanel]="selectedPanel"></desktop-legend-panel>
+  <div class="bottom" #bottom>
+    <div class="details-pane" [class.collapsed]="!showAccordion" (transitionend)="onPaneSlideEnd($event)">
+      <div id="panel-details" class="details">
+        <desktop-legend-panel [selectedPanel]="selectedPanel"></desktop-legend-panel>
+      </div>
+    </div>
+    <!-- Outside the pane, so the pane can clip its content and the button can still cross its edge. -->
+    <div class="details-pane-edge" *ngIf="!isMobileView()">
+      <button mat-fab class="details-pane-toggle" (click)="onToggleAccordion()"
+        [attr.aria-label]="showAccordion ? 'Hide panel' : 'Show panel'" [attr.aria-expanded]="showAccordion"
+        aria-controls="panel-details">
+        <img alt="" class="details-pane-chevron" [class.turned]="!showAccordion"
+          src="/assets/images/svg-icons/chevron-left.svg">
+      </button>
     </div>
     <div id="map-container" class="map">
       <div class="identify-panel"></div>
@@ -42,7 +53,8 @@
         <button class="button" mat-raised-button (click)="useMyCurrentLocation()"><mat-icon
             class="button-icon">my_location</mat-icon><span class="button-label">Find Me</span></button>
       </div>
-      <wf-map-container class="map-container" [mapConfig]="mapConfig" (mapInitialized)="initMap($event)"
+      <wf-map-container #mapHost class="map-container" [class.held]="heldMapWidth !== null"
+        [style.width.px]="heldMapWidth" [mapConfig]="mapConfig" (mapInitialized)="initMap($event)"
         (toggleAccordion)="onToggleAccordion()" (selectIncidents)="onSelectIncidents($event)"
         (identifyState)="onIdentifyState($event)"></wf-map-container>
       <div class="layers-container" *ngIf="this.isMapLoaded" (mouseover)="setupScrollForLayersComponent()">

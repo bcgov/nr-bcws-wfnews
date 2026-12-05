@@ -1,5 +1,30 @@
 @import "src/styles/variables";
 
+$details-pane-width: 400px;
+// PANE_STRIP_WIDTH in the component holds the same value.
+$details-pane-strip: 24px;
+// An ease-out cubic; the map pan in the component uses the same curve.
+$details-pane-slide: 0.2s cubic-bezier(0.33, 1, 0.68, 1);
+$details-pane-toggle-size: 44px;
+
+// The white circle of the map controls: the layer scrollers and the pane toggle.
+@mixin map-circle-button($size: 30px) {
+  position: absolute;
+  background: white !important;
+  box-shadow: $shadow-map-control !important;
+  width: $size;
+  height: $size;
+  padding-top: 4px;
+
+  &:hover {
+    background: #edebe9 !important;
+
+    ::ng-deep .mat-mdc-button-persistent-ripple::before {
+      opacity: 0;
+    }
+  }
+}
+
 :host {
   font-family: "BCSans", "Open Sans", Verdana, Arial, sans-serif;
   height: 100%;
@@ -19,13 +44,65 @@
   display: flex;
   flex-direction: row;
 
-  .details {
+  .details-pane {
     flex-shrink: 0;
-    min-width: 400px;
-    width: 320px;
+    width: $details-pane-width;
+    height: 100%;
+    overflow: hidden;
+    transition: width $details-pane-slide;
+    // Above SMK's viewer (z-index 1), which comes later and would paint over the shadow.
+    position: relative;
+    z-index: 2;
+    box-shadow: $shadow-panel;
+
+    // A strip stays, so the toggle has a pane edge to sit on.
+    &.collapsed {
+      width: $details-pane-strip;
+
+      // Hidden after the slide, so the legend leaves the tab order but does not blink out first.
+      .details {
+        visibility: hidden;
+        transition: visibility 0s 0.2s;
+      }
+    }
+  }
+
+  // A fixed width, so the legend does not rewrap on each frame of the slide.
+  // It stops short of the toggle, so the scroll bar is never under it.
+  .details {
+    width: calc(#{$details-pane-width} - #{$details-pane-toggle-size} / 2 - 4px);
     overflow: auto;
     height: 100%;
-    transition: 0.5s;
+
+    // The lane on the right already gives the legend its right margin.
+    ::ng-deep desktop-legend-panel section {
+      padding-right: 8px;
+    }
+  }
+
+  .details-pane-edge {
+    position: relative;
+    flex-shrink: 0;
+    width: 0;
+  }
+
+  // Under the identify panel and the preview, which also open on the left of the map.
+  // 44px, the touch size for a tablet.
+  .details-pane-toggle {
+    @include map-circle-button($details-pane-toggle-size);
+    top: 50%;
+    left: calc($details-pane-toggle-size / -2);
+
+    // The turn of the Material expansion chevron.
+    .details-pane-chevron {
+      transition: transform 225ms cubic-bezier(0.4, 0, 0.2, 1);
+
+      &.turned {
+        transform: rotate(180deg);
+      }
+    }
+    transform: translateY(-50%);
+    z-index: 1001 !important;
   }
 
   .map {
@@ -39,6 +116,12 @@
       bottom: 0;
       width: 100%;
       height: 100%;
+
+      // Pinned to the right while the pane slides, so the land on screen stays still.
+      &.held {
+        left: auto;
+        right: 0;
+      }
     }
 
     .identify-panel {
@@ -243,10 +326,7 @@
   .bottom {
     height: 100%;
 
-    .details {
-      width: 100%;
-      overflow: auto;
-      height: calc(100% - 196px);
+    .details-pane {
       display: none;
     }
 
@@ -396,25 +476,12 @@
 }
 
 .layer-scroll-button {
-  position: absolute;
-  background: white !important;
-  box-shadow: $shadow-map-control !important;
-  width: 30px;
-  height: 30px;
+  @include map-circle-button;
   z-index: 2000 !important;
-  padding-top: 4px;
   top: 1px;
   &.right {
     right: 10px;
     top: 1px;
-  }
-
-  &:hover {
-    background: #edebe9 !important;
-
-    ::ng-deep .mat-mdc-button-persistent-ripple::before {
-      opacity: 0;
-    }
   }
 }
 

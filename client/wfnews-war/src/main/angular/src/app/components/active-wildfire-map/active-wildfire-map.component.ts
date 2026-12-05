@@ -68,6 +68,11 @@ export type SelectedLayer =
 declare const window: any;
 // At the start zoom the province fills the screen, so centring a point there only shifts it.
 const POINT_LINK_ZOOM = 8;
+// The pane widths and slide, as $details-pane-width, -strip and -slide in the SCSS.
+const PANE_OPEN_WIDTH = 400;
+const PANE_STRIP_WIDTH = 24;
+const PANE_SLIDE_MS = 200;
+const easeOutCubic = (t: number) => 1 - (1 - t) ** 3;
 
 /** The location FAB: `off` has no permission, `finding` has no position yet. */
 export type LocationState = "off" | "finding" | "ready";
@@ -82,6 +87,8 @@ export class ActiveWildfireMapComponent
   implements OnInit, AfterViewInit, OnDestroy
 {
   @ViewChildren("locationOptions") locationOptions: QueryList<ElementRef>;
+  @ViewChild("bottom") bottomRef: ElementRef<HTMLElement>;
+  @ViewChild("mapHost", { read: ElementRef }) mapHostRef: ElementRef<HTMLElement>;
   @ViewChild(MatAutocompleteTrigger, { read: MatAutocompleteTrigger })
   inputAutoComplete: MatAutocompleteTrigger;
 
@@ -94,6 +101,8 @@ export class ActiveWildfireMapComponent
   selectedLayer: SelectedLayer;
   selectedPanel = "wildfire-stage-of-control";
   showAccordion: boolean;
+  // The map width while the pane slides, so the map resizes once and not on each frame.
+  heldMapWidth: number | null = null;
   searchText = undefined;
   resizeObserver: ResizeObserver;
 
@@ -773,7 +782,54 @@ export class ActiveWildfireMapComponent
   }
 
   onToggleAccordion() {
+    const middle = this.visibleMapMiddle();
+    // The collapsed width is wide enough for both ends of the slide.
+    this.heldMapWidth = this.bottomRef.nativeElement.clientWidth - PANE_STRIP_WIDTH;
     this.showAccordion = !this.showAccordion;
+    this.resizeMapInPlace();
+
+    // The held map spans the strip to the right edge, so the end view's middle sits right of its centre.
+    const paneWidth = this.showAccordion ? PANE_OPEN_WIDTH : PANE_STRIP_WIDTH;
+    this.smkApi?.with((smk) => middle && smk.$viewer.map.easeTo({
+      center: middle,
+      offset: [(paneWidth - PANE_STRIP_WIDTH) / 2, 0],
+      duration: PANE_SLIDE_MS,
+      easing: easeOutCubic,
+    }));
+  }
+
+  private visibleMapMiddle() {
+    const map = this.smkApi?.with((smk) => smk.$viewer.map);
+    if (!map) {
+      return null;
+    }
+    const visible = this.mapHostRef.nativeElement.parentElement.getBoundingClientRect();
+    const canvas = map.getCanvas().getBoundingClientRect();
+    return map.unproject([visible.left + visible.width / 2 - canvas.left, canvas.height / 2]);
+  }
+
+  onPaneSlideEnd(event: TransitionEvent) {
+    if (event.target !== event.currentTarget || event.propertyName !== "width") {
+      return;
+    }
+    this.heldMapWidth = null;
+    this.resizeMapInPlace();
+  }
+
+  // The map grows or shrinks on its left, so pan by half of that to keep the land still.
+  // The easeTo in onToggleAccordion does the pan that the user sees.
+  private resizeMapInPlace() {
+    this.cdr.detectChanges();
+    const map = this.smkApi?.with((smk) => smk.$viewer.map);
+    if (!map) {
+      return;
+    }
+    const before = map.getCanvas().clientWidth;
+    map.resize();
+    const grew = map.getCanvas().clientWidth - before;
+    if (grew) {
+      map.panBy([-grew / 2, 0], { animate: false });
+    }
   }
 
   // The status sits where the panel opens, so the user looks in one place.
