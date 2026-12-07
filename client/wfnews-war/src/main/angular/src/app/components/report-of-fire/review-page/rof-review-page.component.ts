@@ -4,7 +4,6 @@ import {
   ChangeDetectorRef,
   Component
 } from '@angular/core';
-import { MatSnackBar } from '@angular/material/snack-bar';
 import { ReportOfFirePage } from '@app/components/report-of-fire/report-of-fire.component';
 import { LocationService } from '@app/services/location.service';
 import {
@@ -19,6 +18,7 @@ import { drawArrow, markerElement, toLonLat } from '../rof-arrow';
 import ConfigJson from '../report-of-fire.config.json';
 import { ReportOfFire } from '../reportOfFireModel';
 import { RoFPage } from '../rofPage';
+import { formOf } from '../restore-report';
 import * as turf from '@turf/turf';
 import {
   ConnectivityService,
@@ -45,6 +45,12 @@ export class RoFReviewPage extends RoFPage implements AfterViewInit {
   mapConfig = null;
   currentLocation: any;
   submitting: boolean = false;
+  /** The last submit left the report neither at BCWS nor on the device. */
+  notSaved = false;
+  notSavedTitle: string;
+  notSavedMessage: string;
+  resendTitle: string;
+  resendMessage: string;
   public constructor(
     private reportOfFirePage: ReportOfFirePage,
     private connectivityService: ConnectivityService,
@@ -52,7 +58,6 @@ export class RoFReviewPage extends RoFPage implements AfterViewInit {
     private cdr: ChangeDetectorRef,
     private reportOfFireService: ReportOfFireService,
     private mapConfigService: MapConfigService,
-    protected snackbarService: MatSnackBar,
   ) {
     super();
   }
@@ -63,6 +68,10 @@ export class RoFReviewPage extends RoFPage implements AfterViewInit {
 
   initialize(data: any, index: number, reportOfFire: ReportOfFire) {
     super.initialize(data, index, reportOfFire);
+    this.notSavedTitle = data.notSavedTitle;
+    this.notSavedMessage = data.notSavedMessage;
+    this.resendTitle = data.resendTitle;
+    this.resendMessage = data.resendMessage;
     this.reportOfFirePages = ConfigJson.pages;
     const pagesToRemove = [
       'first-page',
@@ -78,6 +87,16 @@ export class RoFReviewPage extends RoFPage implements AfterViewInit {
     this.reportOfFirePages = this.reportOfFirePages.filter(
       (page) => !pagesToRemove.includes(page.id),
     );
+  }
+
+  /** The user opened a kept report from the popup. */
+  get resend(): boolean {
+    return !!this.reportOfFirePage.resendOf;
+  }
+
+  /** Both cases offer Call to report below the submit button. */
+  get offerCall(): boolean {
+    return this.notSaved || this.resend;
   }
 
   selectedAnswer(page: any) {
@@ -358,26 +377,44 @@ export class RoFReviewPage extends RoFPage implements AfterViewInit {
 
       rofResource.submissionID = uniqueID;
       rofResource.submittedTimestamp = new Date().getTime().toString();
+      // Dispatch must see when the fire was first reported; the server drops a repeat ID.
+      const resendOf = this.reportOfFirePage.resendOf;
+      if (resendOf) {
+        rofResource.submissionID = resendOf.submissionID;
+        rofResource.submittedTimestamp = resendOf.submittedTimestamp;
+      }
 
-      await this.reportOfFireService.saveReportOfFire(
+      const result = await this.reportOfFireService.saveReportOfFire(
         rofResource,
         this.reportOfFire.image1,
         this.reportOfFire.image2,
         this.reportOfFire.image3,
+        formOf(this.reportOfFire),
       );
       this.submitting = false;
-      this.next();
+      // Stay here, so the report is still on screen for Try again.
+      this.notSaved = result === 'notSaved';
+      if (!this.notSaved) {
+        if (resendOf) {
+          await this.reportOfFireService.markNotDeliveredResent(resendOf.submissionID);
+          this.reportOfFirePage.resendOf = null;
+        }
+        this.reportOfFirePage.submitResult = result;
+        this.next();
+      }
     } catch (err) {
+      // Nothing says the report was sent or saved, so the user gets the same way out.
+      console.error('Report of Fire submit failed', err);
       this.submitting = false;
-      this.snackbarService.open(
-        'Failed to submit Report Of Fire: ' + JSON.stringify(err.message || err),
-        'OK',
-        { duration: 10000, panelClass: 'snackbar-error' },
-      );
+      this.notSaved = true;
     } finally {
       this.cdr.detectChanges();
     }
   }
+  callToReport() {
+    this.reportOfFirePage.openCallPage('review-page');
+  }
+
   nullEmptyStrings(value: string) {
     return !value ? null : value;
   }

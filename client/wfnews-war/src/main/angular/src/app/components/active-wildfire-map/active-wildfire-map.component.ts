@@ -52,6 +52,7 @@ import {
 import * as turf from '@turf/turf';
 import { sortAddressList } from '@app/utils/address-search';
 import { syncBanMunicipalitiesLayer } from '@app/utils/prohibition-categories';
+import { saveRecentSearch } from '@app/utils/recent-search';
 
 export type SelectedLayer =
   | "evacuation-orders-and-alerts"
@@ -1349,23 +1350,7 @@ export class ActiveWildfireMapComponent
           }
         });
         // then add to the most recent search list
-        let recentSearches: SearchResult[] = [];
-        if (localStorage.getItem("recent-search") != null) {
-          try {
-            recentSearches = JSON.parse(
-              localStorage.getItem("recent-search"),
-            ) as SearchResult[];
-          } catch (err) {
-            console.error(err);
-            // carry on with the empty array
-          }
-        }
-
-        recentSearches.unshift(this.searchData);
-        if (recentSearches.length > 4) {
-          recentSearches = recentSearches.slice(0, 4);
-        }
-        localStorage.setItem("recent-search", JSON.stringify(recentSearches));
+        saveRecentSearch(this.searchData);
       } else {
         this.searchData = null;
       }

@@ -29,8 +29,8 @@
             <div class="result-card-title">{{item.title}}</div>
             <div class="result-card-subtitle">{{item.subtitle}}</div>
           </div>
-          <div class="result-card-icon-holder-close-icon">
-            <img alt="close" (click)="removeFromRecent(i)" class="close-icon" src="/assets/images/svg-icons/carbon_cancel.svg" >
+          <div class="result-card-icon-holder-close-icon" (click)="removeFromRecent(i); $event.stopPropagation()">
+            <img alt="close" class="close-icon" src="/assets/images/svg-icons/carbon_cancel.svg" >
           </div>
         </div>
       </div>

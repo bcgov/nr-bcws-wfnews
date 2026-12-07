@@ -8,7 +8,14 @@ import { LocalStorageService } from './local-storage-service';
 import { OfflineReport, OfflineReportQueueService } from './offline-report-queue.service';
 import { ConnectivityService } from '@app/services/connectivity.service';
 import { NativeReportSenderService, OFFLINE_REPORT_MAX_AGE_MS } from './native-report-sender.service';
-import { RofDeliveryState, SentHow, SentReportState } from './rof-delivery-state';
+import {
+  isPermanentFailure,
+  NotDeliveredReason,
+  NotDeliveredReportState,
+  RofDeliveryState,
+  SentHow,
+  SentReportState,
+} from './rof-delivery-state';
 
 export interface ReportOfFireType {
   fullName?: string;
@@ -33,6 +40,9 @@ export interface ReportOfFireType {
   image3?: Photo | GalleryPhoto;
 }
 
+/** What the user's report became at submit: at BCWS, in the Offline Queue, or neither. */
+export type RofSubmitResult = 'sent' | 'queued' | 'notSaved';
+
 @Injectable({
   providedIn: 'root',
 })
@@ -54,7 +64,8 @@ export class ReportOfFireService {
     image1: Photo | GalleryPhoto,
     image2: Photo | GalleryPhoto,
     image3: Photo | GalleryPhoto,
-  ): Promise<any> {
+    form?: string,
+  ): Promise<RofSubmitResult> {
     const rofUrl = this.appConfigService.getConfig().rest['fire-report-api'];
     const resource = JSON.stringify(reportOfFire);
     // if the device's location is not populated use the fire location to set image GPS coordinates
@@ -79,7 +90,6 @@ export class ReportOfFireService {
       formData.append('image3', await this.convertToBase64(image3));
     }
 
-    // A queue write error is not caught here: the caller must know the report is not saved.
     let online = true;
     try {
       online = await this.connectivityService.checkOnlineStatus();
@@ -87,8 +97,7 @@ export class ReportOfFireService {
       console.error('Error checking online status for ROF submission', error);
     }
     if (!online) {
-      await this.submitToStorage(formData);
-      return;
+      return this.queue(formData, form);
     }
 
     let response: Response;
@@ -98,28 +107,34 @@ export class ReportOfFireService {
         body: formData,
       });
     } catch (error) {
-      console.error(error);
-      await this.submitToStorage(formData);
-      return {
-        success: false,
-        message: 'An error occurred while submitting the report',
-      };
+      console.error('Report of Fire send failed', error);
+      return this.queue(formData, form);
     }
 
-    if (response.ok) {
-      // A retry of a queued report must not be sent again by Sync.
-      if (reportOfFire?.submissionID) {
-        await this.offlineReportQueue
-          .remove(reportOfFire.submissionID)
-          .catch((error) => console.error('Error removing sent report from the queue', error));
-        await this.nativeReportSender.cancel(reportOfFire.submissionID);
-        this.recordSent(reportOfFire.submissionID, Number(reportOfFire.submittedTimestamp) || Date.now(), 'direct');
-      }
-      return { success: true, message: 'Report submitted successfully' };
+    if (!response.ok) {
+      return this.queue(formData, form);
     }
 
-    await this.submitToStorage(formData);
-    return { success: false, message: JSON.stringify(response) };
+    // A retry of a queued report must not be sent again by Sync.
+    if (reportOfFire?.submissionID) {
+      await this.offlineReportQueue
+        .remove(reportOfFire.submissionID)
+        .catch((error) => console.error('Error removing sent report from the queue', error));
+      await this.nativeReportSender.cancel(reportOfFire.submissionID);
+      this.recordSent(reportOfFire.submissionID, Number(reportOfFire.submittedTimestamp) || Date.now(), 'direct');
+    }
+    return 'sent';
+  }
+
+  // notSaved means the report is neither at BCWS nor on the device.
+  private async queue(formData: FormData, form?: string): Promise<RofSubmitResult> {
+    try {
+      await this.submitToStorage(formData, form);
+      return 'queued';
+    } catch (error) {
+      console.error('Report of Fire queue write failed', error);
+      return 'notSaved';
+    }
   }
 
   async blobToBase64(url): Promise<string> {
@@ -229,9 +244,9 @@ export class ReportOfFireService {
       });
 
       if (response.ok) {
-        return { success: true, message: 'Report submitted successfully' };
+        return { success: true, status: response.status, message: 'Report submitted successfully' };
       } else {
-        return { success: false, message: JSON.stringify(response) };
+        return { success: false, status: response.status, message: JSON.stringify(response) };
       }
     } catch (error) {
       return {
@@ -241,7 +256,7 @@ export class ReportOfFireService {
     }
   }
 
-  async submitToStorage(formData: FormData) {
+  async submitToStorage(formData: FormData, form?: string) {
     const fields: Record<string, string> = {};
     formData.forEach((value, key) => (fields[key] = value as string));
     const resource = fields.resource ? JSON.parse(fields.resource) : {};
@@ -254,9 +269,10 @@ export class ReportOfFireService {
       image1: fields.image1,
       image2: fields.image2,
       image3: fields.image3,
+      form,
     };
     await this.offlineReportQueue.add(item);
-    await this.nativeReportSender.enqueue(item, submittedTimestampOf(item));
+    await this.nativeReportSender.enqueue(item, item.queuedTimestamp);
   }
 
   // The native uploader sent these with the app closed. Record them first, so a failed
@@ -291,6 +307,7 @@ export class ReportOfFireService {
         nativeHeld: native ? native.includes(item.submissionID) : null,
       })),
       recentSent: this.getRecentSent(),
+      notDelivered: this.getNotDelivered(),
     };
   }
 
@@ -299,6 +316,58 @@ export class ReportOfFireService {
     const recent = this.getRecentSent().filter((item) => item.submissionID !== submissionID);
     recent.push({ submissionID, submittedAt, sentAt: Date.now(), how });
     this.localStorageService.saveData(RECENT_SENT_KEY, JSON.stringify(recent.slice(-RECENT_SENT_MAX)));
+  }
+
+  /** The lost reports that no popup has shown yet. */
+  unnotifiedNotDelivered(): NotDeliveredReportState[] {
+    return this.getNotDelivered().filter((item) => !item.notified);
+  }
+
+  /** Close on the popup or the Review page. The next Sync deletes the kept copy. */
+  discardNotDelivered(submissionIDs: string[]): void {
+    this.changeNotDelivered(submissionIDs, { notified: true, discarded: true });
+  }
+
+  /** The kept copy is back in the queue or at BCWS, so it goes now. */
+  async markNotDeliveredResent(submissionID: string): Promise<void> {
+    this.changeNotDelivered([submissionID], { notified: true, resent: true, kept: false });
+    await this.offlineReportQueue
+      .removeKept(submissionID)
+      .catch((error) => console.error('Error removing kept report', error));
+  }
+
+  keptReport(submissionID: string): Promise<OfflineReport | undefined> {
+    return this.offlineReportQueue.kept(submissionID);
+  }
+
+  private changeNotDelivered(submissionIDs: string[], change: Partial<NotDeliveredReportState>): void {
+    const all = this.getNotDelivered().map((item) =>
+      submissionIDs.includes(item.submissionID) ? { ...item, ...change } : item,
+    );
+    this.localStorageService.saveData(NOT_DELIVERED_KEY, JSON.stringify(all));
+  }
+
+  // No name, phone or photo: anyone with the phone can open the diagnostics.
+  private recordNotDelivered(item: OfflineReport, reason: NotDeliveredReason, kept = false): void {
+    const all = this.getNotDelivered().filter((entry) => entry.submissionID !== item.submissionID);
+    all.push({
+      submissionID: item.submissionID,
+      submittedAt: submittedTimestampOf(item),
+      lostAt: Date.now(),
+      reason,
+      notified: false,
+      kept,
+    });
+    this.localStorageService.saveData(NOT_DELIVERED_KEY, JSON.stringify(all.slice(-NOT_DELIVERED_MAX)));
+  }
+
+  private getNotDelivered(): NotDeliveredReportState[] {
+    try {
+      const parsed = JSON.parse(this.localStorageService.getData(NOT_DELIVERED_KEY) || '[]');
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
   }
 
   private getRecentSent(): SentReportState[] {
@@ -315,7 +384,7 @@ export class ReportOfFireService {
     const pending = await this.nativeReportSender.pending();
     for (const item of await this.offlineReportQueue.list()) {
       if (!pending.includes(item.submissionID)) {
-        await this.nativeReportSender.enqueue(item, submittedTimestampOf(item));
+        await this.nativeReportSender.enqueue(item, item.queuedTimestamp);
       }
     }
   }
@@ -371,6 +440,11 @@ export class ReportOfFireService {
           this.recordSent(item.submissionID, submittedTimestampOf(item), 'sync');
           sentIds.push(item.submissionID);
           this.localStorageService.saveData(SENT_SUBMISSION_IDS_KEY, JSON.stringify(sentIds));
+        } else if (isPermanentFailure(submitResponse.status)) {
+          console.error(`Report of Fire ${item.submissionID} rejected with HTTP ${submitResponse.status}`);
+          await this.offlineReportQueue.remove(item.submissionID);
+          await this.nativeReportSender.cancel(item.submissionID);
+          this.recordNotDelivered(item, 'rejected');
         } else {
           await this.offlineReportQueue.markAttempt(item.submissionID);
         }
@@ -382,18 +456,36 @@ export class ReportOfFireService {
     }
   }
 
+  // The clock is the queue time, so a resend gets a new 24 hours; the server still sees the original time.
   async removeInvalidOfflineRoF() {
     try {
       const queue = await this.offlineReportQueue.list();
       for (const item of queue) {
-        const submitted = submittedTimestampOf(item);
-        if (this.invalidTimestamp(String(submitted))) {
+        if (this.invalidTimestamp(String(item.queuedTimestamp))) {
+          console.error(`Report of Fire ${item.submissionID} expired unsent`);
+          const kept = await this.offlineReportQueue.keep(item).then(
+            () => true,
+            (error) => (console.error('Error keeping expired report', error), false),
+          );
+          this.recordNotDelivered(item, 'expired', kept);
           await this.offlineReportQueue.remove(item.submissionID);
           await this.nativeReportSender.cancel(item.submissionID);
         }
       }
+      await this.removeDiscardedKept();
     } catch (error) {
       console.error('Error removing invalid RoF data:', error);
+    }
+  }
+
+  // A copy with no record left (the list holds 10) has no popup to reach it.
+  private async removeDiscardedKept(): Promise<void> {
+    const records = this.getNotDelivered();
+    for (const item of await this.offlineReportQueue.listKept()) {
+      const record = records.find((entry) => entry.submissionID === item.submissionID);
+      if (!record || record.discarded || !record.kept) {
+        await this.offlineReportQueue.removeKept(item.submissionID);
+      }
     }
   }
 
@@ -415,7 +507,6 @@ export class ReportOfFireService {
   }
 
   invalidTimestamp(timestamp: string): boolean {
-    // check if submitted timestamp is more than 24 hours ago
     const now = new Date().getTime();
     const submittedTimestamp = Number(timestamp);
     return now - submittedTimestamp > OFFLINE_REPORT_MAX_AGE_MS;
@@ -425,6 +516,8 @@ export class ReportOfFireService {
 const SENT_SUBMISSION_IDS_KEY = 'submissionIDList';
 const RECENT_SENT_KEY = 'rofRecentSent';
 const RECENT_SENT_MAX = 10;
+const NOT_DELIVERED_KEY = 'rofNotDelivered';
+const NOT_DELIVERED_MAX = 10;
 
 function submittedTimestampOf(item: OfflineReport): number {
   try {

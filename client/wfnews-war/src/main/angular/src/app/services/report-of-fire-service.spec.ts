@@ -1,7 +1,7 @@
 import * as P from 'piexifjs';
 import { OfflineReport, OfflineReportQueueService } from './offline-report-queue.service';
 import { ReportOfFireService } from './report-of-fire-service';
-import { FakeIonicStorage, ionicStorageOver, rejectionOf } from './testing/fake-ionic-storage';
+import { FakeIonicStorage, ionicStorageOver } from './testing/fake-ionic-storage';
 
 /**
  * Regression coverage for the EXIF handling that Report of Fire photos pass through.
@@ -149,10 +149,15 @@ describe('ReportOfFireService.saveReportOfFire', () => {
     );
   }
 
+  it('answers sent when the server accepts the report', async () => {
+    expect(await submit('a')).toBe('sent');
+    expect(await queue.list()).toEqual([]);
+  });
+
   it('queues an offline report and does not send it', async () => {
     online.value = false;
 
-    await submit('a');
+    expect(await submit('a')).toBe('queued');
 
     expect(fetchSpy).not.toHaveBeenCalled();
     expect((await queue.list()).map((item) => item.submissionID)).toEqual(['a']);
@@ -167,15 +172,24 @@ describe('ReportOfFireService.saveReportOfFire', () => {
     ]);
   });
 
-  it('gives an offline report to the native uploader with its submitted time', async () => {
+  it('gives an offline report to the native uploader with the time it entered the queue', async () => {
     online.value = false;
 
     await service.saveReportOfFire({ submissionID: 'a', submittedTimestamp: '1000' }, null, null, null);
 
     expect(native.enqueue).toHaveBeenCalledTimes(1);
-    const [item, submitted] = native.enqueue.calls.mostRecent().args;
+    const [item, startedAt] = native.enqueue.calls.mostRecent().args;
     expect(item.submissionID).toBe('a');
-    expect(submitted).toBe(1000);
+    expect(startedAt).toBe(item.queuedTimestamp);
+    expect(startedAt).toBeGreaterThan(1000);
+  });
+
+  it('stores the wizard answers with a queued report', async () => {
+    online.value = false;
+
+    await service.saveReportOfFire({ submissionID: 'a' }, null, null, null, '{"fireSize":"small"}');
+
+    expect((await queue.list())[0].form).toBe('{"fireSize":"small"}');
   });
 
   it('keeps two offline reports', async () => {
@@ -192,7 +206,7 @@ describe('ReportOfFireService.saveReportOfFire', () => {
     await submit('a');
 
     online.value = true;
-    await submit('b');
+    expect(await submit('b')).toBe('sent');
 
     expect(fetchSpy).toHaveBeenCalledTimes(1);
     expect(sentSubmissionId(fetchSpy.calls.mostRecent())).toBe('b');
@@ -201,16 +215,14 @@ describe('ReportOfFireService.saveReportOfFire', () => {
   it('queues a report when the send throws', async () => {
     fetchSpy.and.callFake(() => Promise.reject(new TypeError('Failed to fetch')));
 
-    const result = await submit('a');
-
-    expect(result).toEqual(jasmine.objectContaining({ success: false }));
+    expect(await submit('a')).toBe('queued');
     expect((await queue.list()).length).toBe(1);
   });
 
   it('queues a report when the server answers 500', async () => {
     fetchSpy.and.returnValue(Promise.resolve(new Response('{}', { status: 500 })));
 
-    await submit('a');
+    expect(await submit('a')).toBe('queued');
 
     expect((await queue.list()).length).toBe(1);
   });
@@ -223,11 +235,20 @@ describe('ReportOfFireService.saveReportOfFire', () => {
     expect(await queue.list()).toEqual([]);
   });
 
-  it('rejects when the queue write fails', async () => {
+  it('answers notSaved when the queue write fails offline', async () => {
     online.value = false;
     spyOn(queue, 'add').and.callFake(() => Promise.reject(new Error('QuotaExceededError')));
 
-    expect((await rejectionOf(submit('a'))).message).toBe('QuotaExceededError');
+    expect(await submit('a')).toBe('notSaved');
+    expect(queue.add).toHaveBeenCalledTimes(1);
+  });
+
+  it('answers notSaved when the send fails and the queue write fails', async () => {
+    fetchSpy.and.returnValue(Promise.resolve(new Response('{}', { status: 500 })));
+    spyOn(queue, 'add').and.callFake(() => Promise.reject(new Error('QuotaExceededError')));
+
+    expect(await submit('a')).toBe('notSaved');
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 
   // Ordinary words that the old SQL word filter stopped with no send and no save.
@@ -243,7 +264,7 @@ describe('ReportOfFireService.saveReportOfFire', () => {
       expect(fetchSpy).toHaveBeenCalledTimes(1);
       const body = fetchSpy.calls.mostRecent().args[1].body as FormData;
       expect(JSON.parse(body.get('resource') as string).otherInfo).toBe(otherInfo);
-      expect(result).toEqual(jasmine.objectContaining({ success: true }));
+      expect(result).toBe('sent');
     });
   }
 });
@@ -279,6 +300,100 @@ describe('ReportOfFireService Sync', () => {
     expect(JSON.parse(local.get('submissionIDList'))).toEqual(['a']);
   });
 
+  function answer(status: number) {
+    fetchSpy.and.callFake(async () => new Response('{}', { status }));
+  }
+
+  for (const status of [400, 403, 413, 422]) {
+    it(`drops a report the server refuses with ${status} and records it as rejected`, async () => {
+      await queue.add(queued('a', '1000'));
+      answer(status);
+
+      await service.syncDataWithServer();
+
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(await queue.list()).toEqual([]);
+      expect(native.cancel).toHaveBeenCalledWith('a');
+      expect(service.unnotifiedNotDelivered().map(({ submissionID, submittedAt, reason }) => ({ submissionID, submittedAt, reason })))
+        .toEqual([{ submissionID: 'a', submittedAt: 1000, reason: 'rejected' }]);
+    });
+  }
+
+  for (const status of [408, 429, 500, 503]) {
+    it(`keeps a report for a retry after ${status}`, async () => {
+      await queue.add(queued('a'));
+      answer(status);
+
+      await service.syncDataWithServer();
+
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect((await queue.list())[0].syncAttempts).toBe(1);
+      expect(service.unnotifiedNotDelivered()).toEqual([]);
+    });
+  }
+
+  it('keeps a report for a retry when there is no answer', async () => {
+    await queue.add(queued('a'));
+    fetchSpy.and.callFake(() => Promise.reject(new TypeError('Failed to fetch')));
+
+    await service.syncDataWithServer();
+
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect((await queue.list()).length).toBe(1);
+    expect(service.unnotifiedNotDelivered()).toEqual([]);
+  });
+
+  it('does not send a rejected report again', async () => {
+    await queue.add(queued('a'));
+    answer(400);
+    await service.syncDataWithServer();
+
+    await service.syncDataWithServer();
+
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('records a report that expires unsent', async () => {
+    const twoDaysAgo = String(Date.now() - 2 * 24 * 60 * 60 * 1000);
+    await queue.add(queued('old', twoDaysAgo));
+    await queue.add(queued('new'));
+
+    await service.removeInvalidOfflineRoF();
+
+    expect(service.unnotifiedNotDelivered().map(({ submissionID, reason }) => ({ submissionID, reason })))
+      .toEqual([{ submissionID: 'old', reason: 'expired' }]);
+  });
+
+  it('stops listing a lost report once the user was told, but keeps it for diagnostics', async () => {
+    await queue.add(queued('a'));
+    answer(400);
+    await service.syncDataWithServer();
+
+    service.discardNotDelivered(['a']);
+
+    expect(service.unnotifiedNotDelivered()).toEqual([]);
+    const diagnostics = (await service.deliveryState()).notDelivered;
+    expect(diagnostics.map(({ submissionID, notified }) => ({ submissionID, notified })))
+      .toEqual([{ submissionID: 'a', notified: true }]);
+  });
+
+  it('keeps no name, phone number or photo for a lost report', async () => {
+    await queue.add({
+      ...queued('a'),
+      resource: JSON.stringify({ submissionID: 'a', fullName: 'Pat', phoneNumber: '2505550100' }),
+      image1: 'data:image/jpeg;base64,AAAA',
+    });
+    answer(400);
+
+    await service.syncDataWithServer();
+
+    const stored = local.get('rofNotDelivered');
+    expect(stored).toContain('"a"');
+    expect(stored).not.toContain('Pat');
+    expect(stored).not.toContain('2505550100');
+    expect(stored).not.toContain('base64');
+  });
+
   it('sends every report and empties the queue', async () => {
     await queue.add(queued('a'));
     await queue.add(queued('b'));
@@ -308,6 +423,58 @@ describe('ReportOfFireService Sync', () => {
     // abc123 was sent before, so only abc goes; it is a part of abc123, not equal to it.
     expect(fetchSpy.calls.all().map(sentSubmissionId)).toEqual(['abc']);
     expect(await queue.list()).toEqual([]);
+  });
+
+  it('measures the 24 hours from the queue time, so a resend of an old report stays', async () => {
+    const twoDaysAgo = String(Date.now() - 2 * 24 * 60 * 60 * 1000);
+    await queue.add({ ...queued('resent', twoDaysAgo), queuedTimestamp: Date.now() });
+
+    await service.removeInvalidOfflineRoF();
+
+    expect((await queue.list()).map((item) => item.submissionID)).toEqual(['resent']);
+  });
+
+  it('keeps a full copy of an expired report for a resend', async () => {
+    const twoDaysAgo = String(Date.now() - 2 * 24 * 60 * 60 * 1000);
+    await queue.add({ ...queued('old', twoDaysAgo), image1: 'data:image/jpeg;base64,AAAA' });
+
+    await service.removeInvalidOfflineRoF();
+
+    expect((await service.keptReport('old')).image1).toBe('data:image/jpeg;base64,AAAA');
+    expect(service.unnotifiedNotDelivered()[0].kept).toBe(true);
+  });
+
+  it('holds a kept copy until the user acts on it', async () => {
+    await queue.add(queued('old', String(Date.now() - 2 * 24 * 60 * 60 * 1000)));
+    await service.removeInvalidOfflineRoF();
+
+    await service.removeInvalidOfflineRoF();
+
+    expect(await service.keptReport('old')).toBeDefined();
+  });
+
+  it('deletes a discarded copy at the next Sync', async () => {
+    await queue.add(queued('old', String(Date.now() - 2 * 24 * 60 * 60 * 1000)));
+    await service.removeInvalidOfflineRoF();
+
+    service.discardNotDelivered(['old']);
+    expect(await service.keptReport('old')).toBeDefined();
+    await service.removeInvalidOfflineRoF();
+
+    expect(await service.keptReport('old')).toBeUndefined();
+    expect(service.unnotifiedNotDelivered()).toEqual([]);
+  });
+
+  it('drops the kept copy when the report is sent again', async () => {
+    await queue.add(queued('old', String(Date.now() - 2 * 24 * 60 * 60 * 1000)));
+    await service.removeInvalidOfflineRoF();
+
+    await service.markNotDeliveredResent('old');
+
+    expect(await service.keptReport('old')).toBeUndefined();
+    const [record] = (await service.deliveryState()).notDelivered;
+    expect({ resent: record.resent, notified: record.notified, kept: record.kept })
+      .toEqual({ resent: true, notified: true, kept: false });
   });
 
   it('removes only the reports older than 24 hours', async () => {

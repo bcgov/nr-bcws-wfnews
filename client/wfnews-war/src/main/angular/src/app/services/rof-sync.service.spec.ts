@@ -3,6 +3,7 @@ import { discardPeriodicTasks, fakeAsync, flushMicrotasks, tick } from '@angular
 import { ConnectivityService } from './connectivity.service';
 import { OfflineReport, OfflineReportQueueService } from './offline-report-queue.service';
 import { ReportOfFireService } from './report-of-fire-service';
+import { RofNotDeliveredNotice } from './rof-not-delivered-notice.service';
 import { RofSyncPlugins, RofSyncService, SYNC_INTERVAL_MS } from './rof-sync.service';
 import { FakeIonicStorage, ionicStorageOver } from './testing/fake-ionic-storage';
 
@@ -56,6 +57,7 @@ describe('RofSyncService', () => {
   let connectivity: { checkOnlineStatus: jasmine.Spy };
   let plugins: FakePlugins;
   let service: RofSyncService;
+  let notice: { start: jasmine.Spy; check: jasmine.Spy };
 
   const sendAll = async () => {
     for (const item of await queue.list()) {
@@ -91,12 +93,14 @@ describe('RofSyncService', () => {
     connectivity.checkOnlineStatus.and.callFake(async () => true);
     plugins = new FakePlugins();
     const zone = { runOutsideAngular: (fn: () => unknown) => fn() } as NgZone;
+    notice = { start: jasmine.createSpy('start'), check: jasmine.createSpy('check') };
     service = new RofSyncService(
       rof as unknown as ReportOfFireService,
       connectivity as unknown as ConnectivityService,
       queue,
       plugins as unknown as RofSyncPlugins,
       zone,
+      notice as unknown as RofNotDeliveredNotice,
     );
     flushMicrotasks();
   }));
@@ -258,5 +262,18 @@ describe('RofSyncService', () => {
     flushMicrotasks();
 
     expect(plugins.backgroundTask.beforeExit).not.toHaveBeenCalled();
+  }));
+
+  it('checks for lost reports after each Sync, also with an empty queue', fakeAsync(() => {
+    start();
+
+    expect(notice.start).toHaveBeenCalledTimes(1);
+    expect(rof.removeInvalidOfflineRoF).toHaveBeenCalledTimes(1);
+    expect(notice.check).toHaveBeenCalledTimes(1);
+
+    plugins.fire('resume');
+    flushMicrotasks();
+
+    expect(notice.check).toHaveBeenCalledTimes(2);
   }));
 });
