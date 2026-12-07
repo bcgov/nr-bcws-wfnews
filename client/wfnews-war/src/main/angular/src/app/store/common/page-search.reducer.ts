@@ -6,10 +6,17 @@ import {
   SearchIncidentsAction,
   SEARCH_INCIDENTS,
 } from '../incidents/incidents.action';
+import {
+  SearchWildfiresAction,
+  SEARCH_WILDFIRES,
+} from '../wildfiresList/wildfiresList.action';
 
 export function pageSearchReducer(state, action: Action): SearchState {
   if (action.type == SEARCH_INCIDENTS) {
     const typedAction = action as SearchIncidentsAction;
+    return pagingSearchHelper(state, typedAction);
+  } else if (action.type == SEARCH_WILDFIRES) {
+    const typedAction = action as SearchWildfiresAction;
     return pagingSearchHelper(state, typedAction);
   } else {
     const searchAction = action as SearchActions;

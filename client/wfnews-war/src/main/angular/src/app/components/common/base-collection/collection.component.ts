@@ -47,8 +47,9 @@ export class CollectionComponent
   initSortingAndPaging(initPaging: PagingInfoRequest) {
     // extending class needs to call this to init
     this.initPagingRequest = initPaging;
-    this.currentSort = this.searchState.sortParam;
-    this.currentSortDirection = this.searchState.sortDirection;
+    this.currentSort = this.searchState?.sortParam || initPaging.sortColumn;
+    this.currentSortDirection =
+      this.searchState?.sortDirection || initPaging.sortDirection;
 
     const currentSortObj = this.columnsToSortBy.find(
       (col) => col.def === this.currentSort,
@@ -157,8 +158,13 @@ export class CollectionComponent
   }
 
   sortData(data) {
-    this.currentSort = data.active;
-    this.currentSortDirection = data.direction;
+    if (data?.direction) {
+      this.currentSort = data.active;
+      this.currentSortDirection = data.direction.toUpperCase();
+    } else {
+      this.currentSort = this.initPagingRequest?.sortColumn;
+      this.currentSortDirection = this.initPagingRequest?.sortDirection;
+    }
     const currentSortObj = this.columnsToSortBy.find(
       (col) => col.def === this.currentSort,
     );

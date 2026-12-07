@@ -72,8 +72,8 @@
 </div>
 <p class="results-count">{{collection ? collection.totalRowCount : 0}} Results</p>
 <div class="table-wrapper flex-y-grow" *ngIf="collectionData; else loading">
-  <table mat-table matSort [dataSource]="collectionData | paginate:config" [matSortActive]="this.searchState.sortParam"
-    [matSortDirection]="this.searchState.sortDirection.toLowerCase()" (matSortChange)="sortData($event)"
+  <table mat-table matSort matSortDisableClear [dataSource]="collectionData | paginate:config" [matSortActive]="this.searchState?.sortParam"
+    [matSortDirection]="(this.searchState?.sortDirection || '').toLowerCase()" (matSortChange)="sortData($event)"
     aria-label="Incident Table">
     <ng-container matColumnDef="fireName">
       <th mat-header-cell *matHeaderCellDef mat-sort-header> Wildfire Name</th>
