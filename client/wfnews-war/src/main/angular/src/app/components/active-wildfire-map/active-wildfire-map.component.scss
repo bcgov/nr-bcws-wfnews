@@ -60,7 +60,10 @@ $details-pane-toggle-size: 44px;
       width: $details-pane-strip;
 
       // Hidden after the slide, so the legend leaves the tab order but does not blink out first.
-      .details {
+      // The tab content and its children too: the scroll bar rule below sets them visible.
+      .details,
+      .details ::ng-deep .mat-mdc-tab-body-content,
+      .details ::ng-deep .mat-mdc-tab-body-content > * {
         visibility: hidden;
         transition: visibility 0s 0.2s;
       }
@@ -71,12 +74,66 @@ $details-pane-toggle-size: 44px;
   // It stops short of the toggle, so the scroll bar is never under it.
   .details {
     width: calc(#{$details-pane-width} - #{$details-pane-toggle-size} / 2 - 4px);
-    overflow: auto;
+    overflow: hidden;
     height: 100%;
 
-    // The lane on the right already gives the legend its right margin.
-    ::ng-deep desktop-legend-panel section {
-      padding-right: 8px;
+    // The tabs fill the pane, so only the tab content scrolls and the tabs stay on top.
+    ::ng-deep {
+      desktop-legend-panel,
+      panel-wildfire-stage-of-control {
+        display: block;
+        height: 100%;
+      }
+
+      .mat-mdc-tab-group {
+        height: 100%;
+      }
+
+      .mat-mdc-tab-body-wrapper {
+        flex: 1 1 auto;
+        min-height: 0;
+      }
+
+      // The lane on the right already gives the legend its right margin.
+      desktop-legend-panel section {
+        padding-right: 8px;
+      }
+    }
+
+    // The scroll bar shows only while pointer or keyboard focus is in the tab content.
+    // Chrome repaints a scroll bar for visibility but not for :hover, so the box hides, not the thumb.
+    // Touch devices keep their own scroll bar, which already shows only on scroll.
+    @media (hover: hover) and (pointer: fine) {
+      ::ng-deep .mat-mdc-tab-body-content {
+        visibility: hidden;
+
+        > * {
+          visibility: visible;
+        }
+
+        &:hover {
+          visibility: visible;
+        }
+
+        // Keyboard focus only: a click on a row would keep it shown after the pointer left.
+        &:has(:focus-visible) {
+          visibility: visible;
+        }
+
+        // The identify panel's thumb.
+        &::-webkit-scrollbar {
+          width: 8px;
+        }
+
+        &::-webkit-scrollbar-track {
+          background: transparent;
+        }
+
+        &::-webkit-scrollbar-thumb {
+          background: #888;
+          border-radius: 24px;
+        }
+      }
     }
   }
 
