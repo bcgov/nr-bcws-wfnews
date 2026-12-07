@@ -975,8 +975,6 @@ export class ActiveWildfireMapComponent
                     el.appendChild(text);
                     el.style.pointerEvents = "none";
 
-                    // Leaflet's divIcon put the label's top-left 6px from the point; the
-                    // margins above assume that, and a centred label covers the pin.
                     const label = this.domMarker(el, lon, lat, "top-left")
                       .setOffset([-6, -6])
                       .addTo(map);
