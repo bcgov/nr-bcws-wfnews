@@ -117,6 +117,7 @@ import { AdvisorySectionComponent } from './components/common/advisory-section/a
 import { AlertOrderBannerComponent } from './components/common/alert-order-banner/alert-order-banner.component';
 import { PermissionBannerComponent } from './components/common/permission-banner/permission-banner.component';
 import { PermissionDialogComponent } from './components/common/permission-dialog/permission-dialog.component';
+import { RofNotDeliveredDialogComponent } from './components/report-of-fire/not-delivered-dialog/rof-not-delivered-dialog.component';
 import { DeferLoadDirective } from './components/common/defer-load/defer-load.directive';
 import { DebugComponent } from './components/debug/debug.component';
 import { BcCheckboxComponent } from './components/common/bc-checkbox/bc-checkbox.component';
@@ -421,6 +422,7 @@ export const DATE_FORMATS = {
     AlertOrderBannerComponent,
     PermissionBannerComponent,
     PermissionDialogComponent,
+    RofNotDeliveredDialogComponent,
     DeferLoadDirective,
     DebugComponent,
     ReportOfFirePage,

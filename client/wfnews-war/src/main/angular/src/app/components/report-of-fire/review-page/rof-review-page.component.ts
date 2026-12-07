@@ -18,6 +18,7 @@ import { drawArrow, markerElement, toLonLat } from '../rof-arrow';
 import ConfigJson from '../report-of-fire.config.json';
 import { ReportOfFire } from '../reportOfFireModel';
 import { RoFPage } from '../rofPage';
+import { formOf } from '../restore-report';
 import * as turf from '@turf/turf';
 import {
   ConnectivityService,
@@ -48,6 +49,8 @@ export class RoFReviewPage extends RoFPage implements AfterViewInit {
   notSaved = false;
   notSavedTitle: string;
   notSavedMessage: string;
+  resendTitle: string;
+  resendMessage: string;
   public constructor(
     private reportOfFirePage: ReportOfFirePage,
     private connectivityService: ConnectivityService,
@@ -67,6 +70,8 @@ export class RoFReviewPage extends RoFPage implements AfterViewInit {
     super.initialize(data, index, reportOfFire);
     this.notSavedTitle = data.notSavedTitle;
     this.notSavedMessage = data.notSavedMessage;
+    this.resendTitle = data.resendTitle;
+    this.resendMessage = data.resendMessage;
     this.reportOfFirePages = ConfigJson.pages;
     const pagesToRemove = [
       'first-page',
@@ -82,6 +87,16 @@ export class RoFReviewPage extends RoFPage implements AfterViewInit {
     this.reportOfFirePages = this.reportOfFirePages.filter(
       (page) => !pagesToRemove.includes(page.id),
     );
+  }
+
+  /** The user opened a kept report from the popup. */
+  get resend(): boolean {
+    return !!this.reportOfFirePage.resendOf;
+  }
+
+  /** Both cases offer Call to report below the submit button. */
+  get offerCall(): boolean {
+    return this.notSaved || this.resend;
   }
 
   selectedAnswer(page: any) {
@@ -362,17 +377,28 @@ export class RoFReviewPage extends RoFPage implements AfterViewInit {
 
       rofResource.submissionID = uniqueID;
       rofResource.submittedTimestamp = new Date().getTime().toString();
+      // Dispatch must see when the fire was first reported; the server drops a repeat ID.
+      const resendOf = this.reportOfFirePage.resendOf;
+      if (resendOf) {
+        rofResource.submissionID = resendOf.submissionID;
+        rofResource.submittedTimestamp = resendOf.submittedTimestamp;
+      }
 
       const result = await this.reportOfFireService.saveReportOfFire(
         rofResource,
         this.reportOfFire.image1,
         this.reportOfFire.image2,
         this.reportOfFire.image3,
+        formOf(this.reportOfFire),
       );
       this.submitting = false;
       // Stay here, so the report is still on screen for Try again.
       this.notSaved = result === 'notSaved';
       if (!this.notSaved) {
+        if (resendOf) {
+          await this.reportOfFireService.markNotDeliveredResent(resendOf.submissionID);
+          this.reportOfFirePage.resendOf = null;
+        }
         this.reportOfFirePage.submitResult = result;
         this.next();
       }

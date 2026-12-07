@@ -40,6 +40,24 @@ describe('OfflineReportQueueService', () => {
     queue = new OfflineReportQueueService(ionicStorageOver(fake));
   });
 
+  it('holds a kept report apart from the queue until it is removed', async () => {
+    await queue.keep(item('a'));
+
+    expect(await queue.list()).toEqual([]);
+    expect((await queue.kept('a')).image1).toBe('data:image/jpeg;base64,AAAA');
+
+    await queue.removeKept('a');
+
+    expect(await queue.kept('a')).toBeUndefined();
+  });
+
+  it('keeps one copy when the same report is kept twice', async () => {
+    await queue.keep(item('a'));
+    await queue.keep(item('a'));
+
+    expect((await queue.listKept()).length).toBe(1);
+  });
+
   it('keeps two reports', async () => {
     await queue.add(item('a'));
     await queue.add(item('b'));
