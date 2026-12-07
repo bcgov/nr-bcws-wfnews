@@ -975,7 +975,9 @@ export class ActiveWildfireMapComponent
                     el.appendChild(text);
                     el.style.pointerEvents = "none";
 
-                    const label = this.domMarker(el, lon, lat).addTo(map);
+                    const label = this.domMarker(el, lon, lat, "top-left")
+                      .setOffset([-6, -6])
+                      .addTo(map);
                     this.savedLocationlabels.push(label);
                     this.savedLocationlabelsToShow.push(label);
                   } catch (markerError) {
