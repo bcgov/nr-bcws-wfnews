@@ -122,6 +122,22 @@
     font-size: 14px;
     color: #313132;
   }
+
+  // Banner, Try again and Call to report stack, each the full width of the bar.
+  &.not-saved {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+
+    > wfnews-button {
+      flex: none;
+    }
+  }
+}
+
+// The bar grows by the banner and a second Button; keep the last answer above it.
+.page-content.not-saved {
+  margin-bottom: calc(72px + 16px + 240px);
 }
 
 .map-container {
