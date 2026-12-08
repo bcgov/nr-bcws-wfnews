@@ -57,9 +57,9 @@
 
 
   <div class="table-wrapper flex-y-grow" *ngIf="collectionData; else loading">
-      <table style = "width: -webkit-fill-available" mat-table matSort [dataSource]="collectionData | paginate:config"
-              [matSortActive]="this.searchState.sortParam"
-              [matSortDirection]="this.searchState.sortDirection.toLowerCase()"
+      <table style = "width: -webkit-fill-available" mat-table matSort matSortDisableClear [dataSource]="collectionData | paginate:config"
+              [matSortActive]="this.searchState?.sortParam"
+              [matSortDirection]="(this.searchState?.sortDirection || '').toLowerCase()"
               (matSortChange)="sortData($event)"
               aria-label="Incident Table">
           <ng-container matColumnDef = "fireNumber">

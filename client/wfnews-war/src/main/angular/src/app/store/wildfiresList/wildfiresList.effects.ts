@@ -44,7 +44,12 @@ export class WildfiresListEffect {
           const pageSize = pagingInfoRequest.pageRowCount
             ? pagingInfoRequest.pageRowCount
             : initWildfiresListPaging.pageRowCount;
-          let sortParam = pagingInfoRequest.sortColumn;
+          let sortParam =
+            pagingInfoRequest.sortColumn || initWildfiresListPaging.sortColumn;
+          const sortDirection = (
+            pagingInfoRequest.sortDirection ||
+            initWildfiresListPaging.sortDirection
+          ).toUpperCase() as SortDirection;
           let searchText = '';
           const lat = typedaction.payload.lat;
           const long = typedaction.payload.long;
@@ -72,10 +77,7 @@ export class WildfiresListEffect {
           if (sortParam === 'location') {
             sortParam = 'incidentLocation';
           }
-          let orderBy = formatSort(
-            sortParam,
-            pagingInfoRequest.sortDirection as SortDirection,
-          );
+          let orderBy = formatSort(sortParam, sortDirection);
           let url =
             this.appConfigService.getConfig().rest['wfnews'].toString() +
             '/publicPublishedIncident' +

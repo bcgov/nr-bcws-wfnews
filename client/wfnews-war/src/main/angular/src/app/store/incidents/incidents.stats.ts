@@ -22,7 +22,7 @@ export interface IncidentsState {
 
 export const initialIncidentsSearchState: SearchState = {
   query: null,
-  sortParam: 'discoveryTimestamp',
+  sortParam: 'lastUpdated',
   sortDirection: 'DESC',
   sortModalVisible: false,
   filters: {},
@@ -33,7 +33,7 @@ export const initialIncidentsSearchState: SearchState = {
 export const initIncidentsPaging = getDefaultPagingInfoRequest(
   1,
   20,
-  'discoveryTimestamp',
+  'lastUpdated',
   'DESC',
   undefined,
 );

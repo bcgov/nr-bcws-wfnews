@@ -41,7 +41,11 @@ export class IncidentsEffect {
         const pageSize = pagingInfoRequest.pageRowCount
           ? pagingInfoRequest.pageRowCount
           : initIncidentsPaging.pageRowCount;
-        let sortParam = pagingInfoRequest.sortColumn;
+        let sortParam =
+          pagingInfoRequest.sortColumn || initIncidentsPaging.sortColumn;
+        const sortDirection = (
+          pagingInfoRequest.sortDirection || initIncidentsPaging.sortDirection
+        ).toUpperCase() as SortDirection;
         if (sortParam === 'fireNumber') {
           sortParam = 'incidentLabel';
         }
@@ -58,10 +62,7 @@ export class IncidentsEffect {
           sortParam = 'lastUpdatedTimestamp';
         }
 
-        const orderBy = formatSort(
-          sortParam,
-          pagingInfoRequest.sortDirection as SortDirection,
-        );
+        const orderBy = formatSort(sortParam, sortDirection);
         let searchText = [];
         if (pagingInfoRequest.query && pagingInfoRequest.query.length > 0) {
           searchText[0] = pagingInfoRequest.query;

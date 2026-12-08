@@ -22,7 +22,7 @@ export interface WildfiresState {
 
 export const initialWildfiresSearchState: SearchState = {
   query: null,
-  sortParam: 'lastUpdatedTimestamp',
+  sortParam: 'lastUpdated',
   sortDirection: 'DESC',
   sortModalVisible: false,
   filters: {},
@@ -33,7 +33,7 @@ export const initialWildfiresSearchState: SearchState = {
 export const initWildfiresListPaging = getDefaultPagingInfoRequest(
   1,
   20,
-  'discoveryTimestamp',
+  'lastUpdated',
   'DESC',
   undefined,
 );

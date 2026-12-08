@@ -64,10 +64,10 @@ export class WildFiresListComponent
   displayLabel = 'Simple Wildfires Search';
   public sortOptions = [
     { description: 'Fire Centre', code: 'fireCentreName' },
-    { description: 'Name', code: 'incidentName' },
-    { description: 'Stage of Control', code: 'stageOfControlCode' },
+    { description: 'Name', code: 'fireName' },
+    { description: 'Stage of Control', code: 'stageOfControl' },
     { description: 'Discovery Date', code: 'discoveryDate' },
-    { description: 'Last Updated', code: 'lastUpdatedTimestamp' },
+    { description: 'Last Updated', code: 'lastUpdated' },
   ];
   public selectedSortValue = '';
   selectedFireCentreCode = '';
