@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+
+<mapper namespace="ca.bc.gov.nrs.wfnews.persistence.v1.dao.mybatis.mapper.AppVersionPolicyMapper">
+	<resultMap id="AppVersionPolicyDtoMap" type="ca.bc.gov.nrs.wfnews.persistence.v1.dto.AppVersionPolicyDto">
+		<id     property="platform"      column="PLATFORM"       javaType="java.lang.String"  jdbcType="VARCHAR" />
+		<result property="latestBuild"   column="LATEST_BUILD"   javaType="java.lang.Integer" jdbcType="INTEGER" />
+		<result property="minimumBuild"  column="MINIMUM_BUILD"  javaType="java.lang.Integer" jdbcType="INTEGER" />
+		<result property="revisionCount" column="REVISION_COUNT" javaType="java.lang.Long"    jdbcType="NUMERIC" />
+		<result property="createUser"    column="CREATE_USER"    javaType="java.lang.String"  jdbcType="VARCHAR" />
+		<result property="createDate"    column="CREATE_DATE"    javaType="java.util.Date"    jdbcType="TIMESTAMP" />
+		<result property="updateUser"    column="UPDATE_USER"    javaType="java.lang.String"  jdbcType="VARCHAR" />
+		<result property="updateDate"    column="UPDATE_DATE"    javaType="java.util.Date"    jdbcType="TIMESTAMP" />
+	</resultMap>
+
+	<select id="selectAll" resultMap="AppVersionPolicyDtoMap">
+		SELECT *
+		  FROM wfnews.app_version_policy
+		 ORDER BY platform
+	</select>
+
+	<select id="fetch" resultMap="AppVersionPolicyDtoMap">
+		SELECT *
+		  FROM wfnews.app_version_policy
+		 WHERE platform = #{platform, javaType=java.lang.String, jdbcType=VARCHAR, mode=IN}
+	</select>
+
+	<insert id="insert">
+		INSERT INTO wfnews.app_version_policy (
+			platform,
+			latest_build,
+			minimum_build,
+			revision_count,
+			create_user,
+			create_date,
+			update_user,
+			update_date
+		) VALUES (
+			#{dto.platform,      javaType=java.lang.String,  jdbcType=VARCHAR,   mode=IN},
+			#{dto.latestBuild,   javaType=java.lang.Integer, jdbcType=INTEGER,   mode=IN},
+			#{dto.minimumBuild,  javaType=java.lang.Integer, jdbcType=INTEGER,   mode=IN},
+			#{dto.revisionCount, javaType=java.lang.Long,    jdbcType=NUMERIC,   mode=IN},
+			#{dto.createUser,    javaType=java.lang.String,  jdbcType=VARCHAR,   mode=IN},
+			#{dto.createDate,    javaType=java.util.Date,    jdbcType=TIMESTAMP, mode=IN},
+			#{dto.updateUser,    javaType=java.lang.String,  jdbcType=VARCHAR,   mode=IN},
+			#{dto.updateDate,    javaType=java.util.Date,    jdbcType=TIMESTAMP, mode=IN}
+		)
+	</insert>
+
+	<update id="update">
+		UPDATE wfnews.app_version_policy
+		   SET latest_build   = #{dto.latestBuild,  javaType=java.lang.Integer, jdbcType=INTEGER,   mode=IN},
+		       minimum_build  = #{dto.minimumBuild, javaType=java.lang.Integer, jdbcType=INTEGER,   mode=IN},
+		       revision_count = revision_count + 1,
+		       update_user    = #{dto.updateUser,   javaType=java.lang.String,  jdbcType=VARCHAR,   mode=IN},
+		       update_date    = #{dto.updateDate,   javaType=java.util.Date,    jdbcType=TIMESTAMP, mode=IN}
+		 WHERE platform = #{dto.platform, javaType=java.lang.String, jdbcType=VARCHAR, mode=IN}
+	</update>
+</mapper>

@@ -10,10 +10,12 @@ import org.glassfish.jersey.media.multipart.MultiPartFeature;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import ca.bc.gov.nrs.wfnews.api.rest.v1.endpoints.impl.AppVersionPolicyEndpointImpl;
 import ca.bc.gov.nrs.wfnews.api.rest.v1.endpoints.impl.AttachmentsEndpointImpl;
 import ca.bc.gov.nrs.wfnews.api.rest.v1.endpoints.impl.AttachmentsListEndpointImpl;
 import ca.bc.gov.nrs.wfnews.api.rest.v1.endpoints.impl.ExternalUriEndpointImpl;
 import ca.bc.gov.nrs.wfnews.api.rest.v1.endpoints.impl.MailEndpointImpl;
+import ca.bc.gov.nrs.wfnews.api.rest.v1.endpoints.impl.PublicAppVersionPolicyEndpointImpl;
 import ca.bc.gov.nrs.wfnews.api.rest.v1.endpoints.impl.PublicExternalUriEndpointImpl;
 import ca.bc.gov.nrs.wfnews.api.rest.v1.endpoints.impl.PublicPublishedIncidentEndpointImpl;
 import ca.bc.gov.nrs.wfnews.api.rest.v1.endpoints.impl.PublicSituationReportEndpointImpl;
@@ -53,6 +55,8 @@ public class JerseyApplication extends JerseyResourceConfig {
 		register(MailEndpointImpl.class);
 		register(SituationReportEndpointImpl.class);
 		register(PublicSituationReportEndpointImpl.class);
+		register(AppVersionPolicyEndpointImpl.class);
+		register(PublicAppVersionPolicyEndpointImpl.class);
 		register(StatisticsEndpointImpl.class);
 		register(GZIPWriterInterceptor.class);
 		//EncodingFilter.enableFor(this, GZipEncoder.class);
