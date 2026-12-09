@@ -27,7 +27,15 @@ import { WfMenuItems } from '@wf1/wfcc-application-ui/application/components/wf-
 import * as moment from 'moment';
 import { Subscription } from 'rxjs';
 import { filter } from 'rxjs/operators';
+import {
+  AppUpdateDialogComponent,
+  AppUpdateDialogResult,
+} from './components/common/app-update-dialog/app-update-dialog.component';
 import { DisclaimerDialogComponent } from './components/disclaimer-dialog/disclaimer-dialog.component';
+import {
+  AppUpdateCheckService,
+  AppUpdatePlatform,
+} from './services/app-update-check.service';
 import { ApplicationStateService } from './services/application-state.service';
 import { RofSyncService } from './services/rof-sync.service';
 import { UpdateService } from './services/update.service';
@@ -133,6 +141,9 @@ export class AppComponent implements OnDestroy, OnInit, AfterViewInit {
   public url;
   public snowPlowHelper = snowPlowHelper;
   public isMobileView = mobileView;
+  public updateRequired = false;
+  private updatePlatform: AppUpdatePlatform | null = null;
+  private disclaimerClosed: Promise<void> = Promise.resolve();
 
   constructor(
     protected appConfigService: AppConfigService,
@@ -151,6 +162,7 @@ export class AppComponent implements OnDestroy, OnInit, AfterViewInit {
     protected titleService: Title,
     protected metaService: Meta,
     protected rofSyncService: RofSyncService,
+    protected appUpdateCheckService: AppUpdateCheckService,
   ) {
   }
 
@@ -215,12 +227,15 @@ export class AppComponent implements OnDestroy, OnInit, AfterViewInit {
         autoFocus: false,
         width: '600px',
       });
-      dialogRef.afterClosed().subscribe((result) => {
-        if (result['dontShowAgain']) {
-          localStorage.setItem('dontShowDisclaimer', 'true');
-        } else {
-          localStorage.removeItem('dontShowDisclaimer');
-        }
+      this.disclaimerClosed = new Promise<void>((resolve) => {
+        dialogRef.afterClosed().subscribe((result) => {
+          if (result?.['dontShowAgain']) {
+            localStorage.setItem('dontShowDisclaimer', 'true');
+          } else {
+            localStorage.removeItem('dontShowDisclaimer');
+          }
+          resolve();
+        });
       });
     }
 
@@ -476,6 +491,48 @@ export class AppComponent implements OnDestroy, OnInit, AfterViewInit {
         headerImg[0].appendChild(node);
       }
     }, 1000);
+
+    void this.runAppUpdateCheck();
+  }
+
+  private async runAppUpdateCheck(): Promise<void> {
+    if (!this.appUpdateCheckService.isNativePlatform()) {
+      return;
+    }
+
+    await this.disclaimerClosed;
+    const result = await this.appUpdateCheckService.checkForUpdate();
+
+    this.zone.run(() => {
+      if (result.status === 'required') {
+        this.updateRequired = true;
+        this.updatePlatform = result.platform;
+        this.cdr.markForCheck();
+      } else if (result.status === 'available') {
+        this.dialog
+          .open<AppUpdateDialogComponent, undefined, AppUpdateDialogResult>(
+            AppUpdateDialogComponent,
+            {
+              autoFocus: false,
+              disableClose: true,
+              width: '80vw',
+              maxWidth: '400px',
+            },
+          )
+          .afterClosed()
+          .subscribe((choice) => {
+            if (choice === 'update') {
+              void this.appUpdateCheckService.openStore(result.platform);
+            }
+          });
+      }
+    });
+  }
+
+  public onUpdateRequiredClick(): void {
+    if (this.updatePlatform) {
+      void this.appUpdateCheckService.openStore(this.updatePlatform);
+    }
   }
 
   getLastSync() {

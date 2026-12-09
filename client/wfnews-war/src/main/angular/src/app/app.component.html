@@ -40,6 +40,11 @@
     ></wf-menu-bar>
 </ng-container>
 <router-outlet></router-outlet>
+<wfnews-app-update-banner
+  *ngIf="updateRequired"
+  [isFullScreen]="isFullScreenPage()"
+  (updateClicked)="onUpdateRequiredClick()">
+</wfnews-app-update-banner>
 <ng-container *ngIf="!isFullScreenPage()">
     <div class="mobile-navigation-bar" id="mobile-navigation-bar">
         <ul>

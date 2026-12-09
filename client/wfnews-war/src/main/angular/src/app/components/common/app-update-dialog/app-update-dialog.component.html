@@ -1,0 +1,22 @@
+<div class="content">
+  <div class="icon">
+    <mat-icon svgIcon="exclamation-circle" aria-hidden="true"></mat-icon>
+  </div>
+  <h2 class="title">App Update Available</h2>
+  <p>A new version of the app is available. Updates help ensure you have access to the latest wildfire information.</p>
+  <p>Update now for the best experience.</p>
+  <div class="button-group">
+    <wfnews-button
+      variant="primary"
+      [fullWidth]="true"
+      label="Update Now"
+      (buttonClicked)="updateNow()">
+    </wfnews-button>
+    <wfnews-button
+      variant="secondary"
+      [fullWidth]="true"
+      label="Later"
+      (buttonClicked)="later()">
+    </wfnews-button>
+  </div>
+</div>
