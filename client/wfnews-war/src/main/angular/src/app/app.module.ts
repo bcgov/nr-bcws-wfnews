@@ -290,6 +290,7 @@ import { ContactWidgetDialogComponent } from './components/sticky-widget/contact
 import { WeatherHistoryOptionsDialogComponent } from './components/weather/weather-history-options-dialog/weather-history-options-dialog.component';
 import { WeatherHistoryComponent } from './components/weather/weather-history/weather-history.component';
 import { WeatherPanelComponent } from './components/weather/weather-panel/weather-panel.component';
+import { AdminAppVersionPanelComponent } from './components/wf-admin-panel/app-version-panel/app-version-panel.component';
 import { AdminEditDashboard } from './components/wf-admin-panel/dashboard-panel/edit-dashboard.component';
 import { WfAdminPanelComponentDesktop } from './components/wf-admin-panel/wf-admin-panel.component.desktop';
 import { WFMapContainerComponent } from './components/wf-map-container/wf-map-container.component';
@@ -374,6 +375,7 @@ export const DATE_FORMATS = {
     ImageCardPanel,
     Dashboard,
     AdminEditDashboard,
+    AdminAppVersionPanelComponent,
     WeatherPanelComponent,
     WildfirewResourcesComponent,
     ResourcePanelComponent,
