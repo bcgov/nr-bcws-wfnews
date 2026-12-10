@@ -1,15 +1,19 @@
 import {
-  ACTIVE_BANS_TYPENAME,
+  BANS_GEOMETRY_PRECISION,
+  BANS_MAX_ALLOWABLE_OFFSET,
   MUNICIPALITIES_TYPENAME,
 } from './ban-municipalities-filter';
 import {
+  BANS_CAT1_DRAWING_INFO,
+  BANS_CAT2_DRAWING_INFO,
+  BANS_CAT3_DRAWING_INFO,
   BANS_MUNICIPALITIES_VECTOR_STYLE,
   clearBanMunicipalitiesCache,
-  compactSld,
   getBanMunicipalitiesFeatureCollection,
   loadBanMunicipalities,
   parseProhibitionCategories,
-  prohibitionCategoryCqlFilter,
+  prohibitionCategoryPreviewLayer,
+  prohibitionCategorySqlFilter,
   prohibitionMunicipalitiesPreviewLayer,
   syncBanMunicipalitiesLayer,
 } from './prohibition-categories';
@@ -118,53 +122,83 @@ describe('prohibition-categories', () => {
     });
   });
 
-  describe('prohibitionCategoryCqlFilter', () => {
-    it('builds the expected CQL filters for categories 1, 2, and 3', () => {
-      expect(prohibitionCategoryCqlFilter(1)).toBe(
-        "strMatches(CATEGORY, '.*(^|[^0-9])1([^0-9]|$).*') = true",
-      );
-      expect(prohibitionCategoryCqlFilter(2)).toBe(
-        "strMatches(CATEGORY, '.*(^|[^0-9])2([^0-9]|$).*') = true",
-      );
-      expect(prohibitionCategoryCqlFilter(3)).toBe(
-        "strMatches(CATEGORY, '.*(^|[^0-9])3([^0-9]|$).*') = true",
-      );
-    });
+  describe('prohibitionCategorySqlFilter', () => {
+    function evalSqlFilter(where: string, category: string | null): boolean {
+      if (category === null || category === undefined) {
+        return false;
+      }
+      return where.split(' OR ').some((clause) => {
+        const eqMatch = clause.match(/^CATEGORY = '([^']+)'$/);
+        if (eqMatch) {
+          return category === eqMatch[1];
+        }
+        const likeMatch = clause.match(/^(UPPER\()?CATEGORY\)? LIKE '([^']+)'$/);
+        if (!likeMatch) {
+          throw new Error(`Unexpected clause: ${clause}`);
+        }
+        const lhs = likeMatch[1] ? category.toUpperCase() : category;
+        const regex = new RegExp(
+          '^' + likeMatch[2].replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/%/g, '.*') + '$',
+        );
+        return regex.test(lhs);
+      });
+    }
 
     it('matches exact category numbers and rejects multi-digit or other category numbers', () => {
-      const extractRegex = (cat: 1 | 2 | 3) => {
-        const cql = prohibitionCategoryCqlFilter(cat);
-        const match = cql.match(/strMatches\(CATEGORY, '([^']+)'\)/);
-        return new RegExp(`^(?:${match[1]})$`);
-      };
+      const f1 = prohibitionCategorySqlFilter(1);
+      const f2 = prohibitionCategorySqlFilter(2);
+      const f3 = prohibitionCategorySqlFilter(3);
 
-      const re1 = extractRegex(1);
-      const re2 = extractRegex(2);
-      const re3 = extractRegex(3);
+      expect(evalSqlFilter(f1, 'Category 1,2,3')).toBe(true);
+      expect(evalSqlFilter(f1, 'Category 1, 2, 3')).toBe(true);
+      expect(evalSqlFilter(f1, 'Category1,2')).toBe(true);
+      expect(evalSqlFilter(f1, 'Category 1')).toBe(true);
+      expect(evalSqlFilter(f1, '1')).toBe(true);
+      expect(evalSqlFilter(f1, '1,2')).toBe(true);
+      expect(evalSqlFilter(f1, 'Category 2,3')).toBe(false);
+      expect(evalSqlFilter(f1, 'Category 4,5')).toBe(false);
+      expect(evalSqlFilter(f1, 'Category 10,12')).toBe(false);
+      expect(evalSqlFilter(f1, '12')).toBe(false);
+      expect(evalSqlFilter(f1, '')).toBe(false);
+      expect(evalSqlFilter(f1, null)).toBe(false);
 
-      expect(re1.test('Category 1,2,3')).toBe(true);
-      expect(re1.test('Category 1,2,3,4,5')).toBe(true);
-      expect(re1.test('Category 2,3')).toBe(false);
-      expect(re1.test('Category 4,5')).toBe(false);
-      expect(re1.test('Category 12')).toBe(false);
+      expect(evalSqlFilter(f2, 'Category 1, 2, 3')).toBe(true);
+      expect(evalSqlFilter(f2, 'Category 2,3')).toBe(true);
+      expect(evalSqlFilter(f2, 'Category1,2')).toBe(true);
+      expect(evalSqlFilter(f2, 'Category 10,12')).toBe(false);
+      expect(evalSqlFilter(f2, 'Category 13')).toBe(false);
 
-      expect(re2.test('Category 2,3')).toBe(true);
-      expect(re2.test('Category 12')).toBe(false);
-
-      expect(re3.test('Category 1,2,3')).toBe(true);
-      expect(re3.test('Category 2,3')).toBe(true);
-      expect(re3.test('Category 4,5')).toBe(false);
-      expect(re3.test('Category 13')).toBe(false);
+      expect(evalSqlFilter(f3, 'Category 1,2,3')).toBe(true);
+      expect(evalSqlFilter(f3, 'Category 2,3')).toBe(true);
+      expect(evalSqlFilter(f3, 'Category 3')).toBe(true);
+      expect(evalSqlFilter(f3, 'Category 4,5')).toBe(false);
+      expect(evalSqlFilter(f3, 'Category 13')).toBe(false);
     });
   });
 
-  describe('compactSld', () => {
-    it('collapses newlines and inter-tag whitespace into a single line', () => {
-      const raw =
-        '<StyledLayerDescriptor version="1.0.0">\r\n\t<NamedLayer>\n\t\t<Name>test layer</Name>\n\t</NamedLayer>\r\n</StyledLayerDescriptor>\n';
-      expect(compactSld(raw)).toBe(
-        '<StyledLayerDescriptor version="1.0.0"><NamedLayer><Name>test layer</Name></NamedLayer></StyledLayerDescriptor>',
-      );
+  describe('prohibitionCategoryPreviewLayer', () => {
+    it('builds esri-feature preview layers with trimmed AGOL serviceUrl, SQL filter, and drawingInfo', () => {
+      const cat1 = prohibitionCategoryPreviewLayer(1, 'https://agol.example/bans/FeatureServer/0/');
+      const cat2 = prohibitionCategoryPreviewLayer(2, 'https://agol.example/bans/FeatureServer/0');
+      const cat3 = prohibitionCategoryPreviewLayer(3, 'https://agol.example/bans/FeatureServer/0/');
+
+      expect(cat1).toEqual({
+        type: 'esri-feature',
+        id: 'bans-cat1',
+        title: 'bans-cat1',
+        serviceUrl: 'https://agol.example/bans/FeatureServer/0',
+        where: prohibitionCategorySqlFilter(1),
+        drawingInfo: BANS_CAT1_DRAWING_INFO,
+        sharedBansCategory: 1,
+        maxAllowableOffset: BANS_MAX_ALLOWABLE_OFFSET,
+        geometryPrecision: BANS_GEOMETRY_PRECISION,
+        opacity: 0.5,
+        isVisible: true,
+      });
+      expect(cat2.drawingInfo).toEqual(BANS_CAT2_DRAWING_INFO);
+      expect(cat2.where).toBe(prohibitionCategorySqlFilter(2));
+      expect(cat3.drawingInfo).toEqual(BANS_CAT3_DRAWING_INFO);
+      expect(cat3.where).toBe(prohibitionCategorySqlFilter(3));
     });
   });
 
@@ -204,10 +238,10 @@ describe('prohibition-categories', () => {
       },
     };
 
-    function mockWfsFetch(banFeatures: any[], muniFeatures: any[] = [KELOWNA_MUNI, KAMLOOPS_MUNI]) {
+    function mockBanAndMuniFetch(banFeatures: any[], muniFeatures: any[] = [KELOWNA_MUNI, KAMLOOPS_MUNI]) {
       return spyOn(window, 'fetch').and.callFake((url: RequestInfo | URL) => {
         const text = String(url);
-        const features = text.includes(encodeURIComponent(ACTIVE_BANS_TYPENAME))
+        const features = text.includes('/FeatureServer/0/query')
           ? banFeatures
           : text.includes(encodeURIComponent(MUNICIPALITIES_TYPENAME))
           ? muniFeatures
@@ -240,7 +274,7 @@ describe('prohibition-categories', () => {
     });
 
     it('filters municipalities on device via getBanMunicipalitiesFeatureCollection and returns null when none match', async () => {
-      mockWfsFetch([
+      mockBanAndMuniFetch([
         {
           properties: { CATEGORY: 'Category 1' },
           geometry: { type: 'Polygon', coordinates: [KELOWNA_RING] },
@@ -252,14 +286,21 @@ describe('prohibition-categories', () => {
       ]);
 
       expect(
-        await getBanMunicipalitiesFeatureCollection('https://openmaps.example/wms', {
-          isCat1: false,
-          isCat2: true,
-          isCat3: false,
-        }),
+        await getBanMunicipalitiesFeatureCollection(
+          'https://openmaps.example/wms',
+          'https://agol.example/bans/FeatureServer/0',
+          {
+            isCat1: false,
+            isCat2: true,
+            isCat3: false,
+          },
+        ),
       ).toBeNull();
 
-      const fc = await getBanMunicipalitiesFeatureCollection('https://openmaps.example/wms');
+      const fc = await getBanMunicipalitiesFeatureCollection(
+        'https://openmaps.example/wms',
+        'https://agol.example/bans/FeatureServer/0',
+      );
       expect(fc.type).toBe('FeatureCollection');
       expect(fc.features.map((f: any) => f.properties.ADMIN_AREA_NAME)).toEqual([
         'City of Kelowna',
@@ -288,7 +329,7 @@ describe('prohibition-categories', () => {
     });
 
     it('syncs vector data and visibility on the main map when ban categories toggle', async () => {
-      mockWfsFetch([
+      const fetchSpy = mockBanAndMuniFetch([
         {
           properties: { CATEGORY: 'Category 2' },
           geometry: { type: 'Polygon', coordinates: [KELOWNA_RING] },
@@ -307,6 +348,9 @@ describe('prohibition-categories', () => {
         load: jasmine.createSpy('load'),
         clear: jasmine.createSpy('clear'),
       };
+      const cat1Layer = {
+        config: { serviceUrl: 'https://agol.test/bans/FeatureServer/0' },
+      };
       const deadViewerLayer: Record<string, boolean> = {
         'bans-and-prohibitions-municipalities': true,
       };
@@ -316,7 +360,10 @@ describe('prohibition-categories', () => {
             onVisibilityChanged = cb;
           },
           deadViewerLayer,
-          layerId: { 'bans-and-prohibitions-municipalities': muniLayer },
+          layerId: {
+            'bans-and-prohibitions-municipalities': muniLayer,
+            'bans-and-prohibitions-cat1': cat1Layer,
+          },
           displayContext: {
             layers: {
               isItemVisible: (id: string) => Boolean(visible[id]),
@@ -332,6 +379,9 @@ describe('prohibition-categories', () => {
       onVisibilityChanged();
       await new Promise((r) => setTimeout(r));
 
+      expect(fetchSpy.calls.allArgs().map((a) => String(a[0]))).toContain(
+        jasmine.stringMatching(/^https:\/\/agol\.test\/bans\/FeatureServer\/0\/query\?/),
+      );
       expect(muniLayer.load).toHaveBeenCalledTimes(1);
       const loadedFc = muniLayer.load.calls.mostRecent().args[0];
       expect(loadedFc.type).toBe('FeatureCollection');
@@ -346,6 +396,9 @@ describe('prohibition-categories', () => {
       onVisibilityChanged();
       await new Promise((r) => setTimeout(r));
       expect('bans-and-prohibitions-municipalities' in deadViewerLayer).toBe(false);
+      expect(fetchSpy.calls.allArgs().map((a) => String(a[0]))).toContain(
+        jasmine.stringMatching(/^https:\/\/agol\.test\/bans\/FeatureServer\/0\/query\?/),
+      );
       expect(muniLayer.load).toHaveBeenCalledTimes(1);
 
       visible['bans-and-prohibitions-cat2'] = false;
@@ -353,6 +406,100 @@ describe('prohibition-categories', () => {
       await new Promise((r) => setTimeout(r));
       expect(muniLayer.clear).toHaveBeenCalledTimes(1);
       expect(setItemVisible).toHaveBeenCalledWith('bans-and-prohibitions-municipalities', false);
+    });
+
+    it('coalesces synchronous visibility events into one sync and memoizes filtered municipality results across toggles', async () => {
+      const fetchSpy = mockBanAndMuniFetch([
+        {
+          properties: { CATEGORY: 'Category 1,2,3' },
+          geometry: { type: 'Polygon', coordinates: [KELOWNA_RING] },
+        },
+      ]);
+
+      const visible: Record<string, boolean> = {};
+      let onVisibilityChanged: (() => void) | undefined;
+      const setItemVisible = jasmine
+        .createSpy('setItemVisible')
+        .and.callFake((id: string, value: boolean) => {
+          visible[id] = value;
+        });
+      const muniLayer = {
+        config: { serviceUrl: 'https://openmaps.test/wms' },
+        load: jasmine.createSpy('load'),
+        clear: jasmine.createSpy('clear'),
+      };
+      const smk = {
+        $viewer: {
+          changedLayerVisibility: (cb: () => void) => {
+            onVisibilityChanged = cb;
+          },
+          deadViewerLayer: {},
+          layerId: {
+            'bans-and-prohibitions-municipalities': muniLayer,
+            'bans-and-prohibitions-cat1': {
+              config: { serviceUrl: 'https://agol.test/bans/FeatureServer/0' },
+            },
+          },
+          displayContext: {
+            layers: {
+              isItemVisible: (id: string) => Boolean(visible[id]),
+              setItemVisible,
+            },
+          },
+        },
+      };
+
+      syncBanMunicipalitiesLayer(smk);
+
+      // Simulate a batch visibility update firing changedLayerVisibility synchronously multiple times.
+      visible['bans-and-prohibitions-cat1'] = true;
+      onVisibilityChanged();
+      visible['bans-and-prohibitions-cat2'] = true;
+      onVisibilityChanged();
+      visible['bans-and-prohibitions-cat3'] = true;
+      onVisibilityChanged();
+      onVisibilityChanged();
+
+      await new Promise((r) => setTimeout(r));
+      expect(muniLayer.load).toHaveBeenCalledTimes(1);
+      expect(fetchSpy).toHaveBeenCalledTimes(2); // 1 bans + 1 municipalities
+
+      // Toggle off then back on: reuses memoized FeatureCollection promise without recomputing or refetching.
+      visible['bans-and-prohibitions-cat1'] = false;
+      visible['bans-and-prohibitions-cat2'] = false;
+      visible['bans-and-prohibitions-cat3'] = false;
+      onVisibilityChanged();
+      await new Promise((r) => setTimeout(r));
+      expect(muniLayer.clear).toHaveBeenCalledTimes(1);
+
+      const firstPromise = getBanMunicipalitiesFeatureCollection(
+        'https://openmaps.test/wms',
+        'https://agol.test/bans/FeatureServer/0',
+        { isCat1: true, isCat2: true, isCat3: true },
+      );
+      const secondPromise = getBanMunicipalitiesFeatureCollection(
+        'https://openmaps.test/wms',
+        'https://agol.test/bans/FeatureServer/0',
+        { isCat1: true, isCat2: true, isCat3: true },
+      );
+      expect(secondPromise).toBe(firstPromise);
+
+      visible['bans-and-prohibitions-cat1'] = true;
+      visible['bans-and-prohibitions-cat2'] = true;
+      visible['bans-and-prohibitions-cat3'] = true;
+      onVisibilityChanged();
+      await new Promise((r) => setTimeout(r));
+      expect(muniLayer.load).toHaveBeenCalledTimes(2);
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+
+      clearBanMunicipalitiesCache();
+      const afterClearPromise = getBanMunicipalitiesFeatureCollection(
+        'https://openmaps.test/wms',
+        'https://agol.test/bans/FeatureServer/0',
+        { isCat1: true, isCat2: true, isCat3: true },
+      );
+      expect(afterClearPromise).not.toBe(firstPromise);
+      await afterClearPromise;
     });
   });
 });

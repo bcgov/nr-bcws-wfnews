@@ -1,11 +1,11 @@
-import { of } from 'rxjs';
+import { MUNICIPALITIES_TYPENAME } from '@app/utils/ban-municipalities-filter';
 import {
-  ACTIVE_BANS_TYPENAME,
-  MUNICIPALITIES_TYPENAME,
-} from '@app/utils/ban-municipalities-filter';
-import {
+  BANS_CAT1_DRAWING_INFO,
+  BANS_CAT2_DRAWING_INFO,
+  BANS_CAT3_DRAWING_INFO,
   BANS_MUNICIPALITIES_VECTOR_STYLE,
   clearBanMunicipalitiesCache,
+  prohibitionCategorySqlFilter,
 } from '@app/utils/prohibition-categories';
 import { BansWidget } from './bans-widget.component';
 
@@ -43,7 +43,7 @@ describe('BansWidget', () => {
     spyOn(window, 'fetch').and.callFake(async (url: RequestInfo | URL) => {
       await gate;
       const text = String(url);
-      const features = text.includes(encodeURIComponent(ACTIVE_BANS_TYPENAME))
+      const features = text.includes('https://agol.example/bans/FeatureServer/0/query')
         ? banFeatures
         : text.includes(encodeURIComponent(MUNICIPALITIES_TYPENAME))
         ? [
@@ -62,26 +62,25 @@ describe('BansWidget', () => {
     const getPreviewMapConfig = jasmine
       .createSpy('getPreviewMapConfig')
       .and.callFake((opt: any) => Promise.resolve(opt));
-    const httpGet = jasmine
-      .createSpy('get')
-      .and.callFake((url: string) => of(`<sld source="${url}" />`));
 
     const widget: any = Object.create(BansWidget.prototype);
     Object.assign(widget, {
       appConfigService: {
         getConfig: () => ({
           mapServices: { openmapsBaseUrl: 'https://openmaps.example/wms' },
+          externalAppConfig: {
+            AGOLBansAndProhibitions: 'https://agol.example/bans/FeatureServer/0/',
+          },
         }),
       },
-      httpClient: { get: httpGet },
       mapConfigService: { getPreviewMapConfig },
       cdr: { detectChanges: () => {} },
     });
-    return { widget, getPreviewMapConfig, httpGet, releaseFetch };
+    return { widget, getPreviewMapConfig, releaseFetch };
   }
 
-  it('builds the preview map without waiting for WFS and loads municipalities in initMap', async () => {
-    const { widget, getPreviewMapConfig, httpGet, releaseFetch } = setupWidget(
+  it('builds the preview map with AGOL esri-feature layers without waiting for fetch and loads municipalities in initMap', async () => {
+    const { widget, getPreviewMapConfig, releaseFetch } = setupWidget(
       [
         {
           properties: { CATEGORY: 'Category 1' },
@@ -94,10 +93,6 @@ describe('BansWidget', () => {
     widget.ngAfterViewInit();
     await new Promise((r) => setTimeout(r));
 
-    expect(httpGet).not.toHaveBeenCalledWith(
-      jasmine.stringMatching(/bans-and-prohibitions-municipalities\.sld/),
-      jasmine.anything(),
-    );
     expect(getPreviewMapConfig).toHaveBeenCalledTimes(1);
     expect(widget.startupComplete).toBe(true);
 
@@ -112,6 +107,28 @@ describe('BansWidget', () => {
     expect(layers[0].isQueryable).toBe(false);
     expect(layers[0].style).toEqual(BANS_MUNICIPALITIES_VECTOR_STYLE);
     expect(layers[0].data).toEqual({ type: 'FeatureCollection', features: [] });
+
+    expect(layers[1]).toEqual(jasmine.objectContaining({
+      type: 'esri-feature',
+      id: 'bans-cat3',
+      serviceUrl: 'https://agol.example/bans/FeatureServer/0',
+      where: prohibitionCategorySqlFilter(3),
+      drawingInfo: BANS_CAT3_DRAWING_INFO,
+    }));
+    expect(layers[2]).toEqual(jasmine.objectContaining({
+      type: 'esri-feature',
+      id: 'bans-cat2',
+      serviceUrl: 'https://agol.example/bans/FeatureServer/0',
+      where: prohibitionCategorySqlFilter(2),
+      drawingInfo: BANS_CAT2_DRAWING_INFO,
+    }));
+    expect(layers[3]).toEqual(jasmine.objectContaining({
+      type: 'esri-feature',
+      id: 'bans-cat1',
+      serviceUrl: 'https://agol.example/bans/FeatureServer/0',
+      where: prohibitionCategorySqlFilter(1),
+      drawingInfo: BANS_CAT1_DRAWING_INFO,
+    }));
 
     const load = jasmine.createSpy('load');
     widget.initMap({

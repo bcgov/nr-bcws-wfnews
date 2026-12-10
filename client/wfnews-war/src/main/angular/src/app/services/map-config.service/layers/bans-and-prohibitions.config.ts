@@ -1,17 +1,34 @@
 import { layerSettings } from '.';
-import { prohibitionCategoryCqlFilter } from '@app/utils/prohibition-categories';
+import {
+  BANS_GEOMETRY_PRECISION,
+  BANS_MAX_ALLOWABLE_OFFSET,
+} from '@app/utils/ban-municipalities-filter';
+import {
+  BANS_CAT1_DRAWING_INFO,
+  BANS_CAT2_DRAWING_INFO,
+  BANS_CAT3_DRAWING_INFO,
+  prohibitionCategorySqlFilter,
+} from '@app/utils/prohibition-categories';
+
+export {
+  BANS_CAT1_DRAWING_INFO,
+  BANS_CAT2_DRAWING_INFO,
+  BANS_CAT3_DRAWING_INFO,
+};
 
 export function BansAndProhibitionsLayerConfig(ls: layerSettings) {
   return [
     {
-      type: 'wms',
+      type: 'esri-feature',
       id: 'bans-and-prohibitions-cat1',
       title: 'Fire Prohibitions - Category 1 (Campfires)',
-      serviceUrl: ls.openmapsBaseUrl,
-      layerName:
-        'pub:WHSE_LAND_AND_NATURAL_RESOURCE.PROT_BANS_AND_PROHIBITIONS_SP',
-      sld: `@${window.location.protocol}//${window.location.host}/assets/js/smk/bans-cat1.sld`,
-      where: prohibitionCategoryCqlFilter(1),
+      attribution: 'Copyright © DataBC, Government of British Columbia',
+      serviceUrl: ls.bansAndProhibitionsURL,
+      where: prohibitionCategorySqlFilter(1),
+      drawingInfo: BANS_CAT1_DRAWING_INFO,
+      sharedBansCategory: 1,
+      maxAllowableOffset: BANS_MAX_ALLOWABLE_OFFSET,
+      geometryPrecision: BANS_GEOMETRY_PRECISION,
       opacity: 0.5,
       titleAttribute: 'ACCESS_PROHIBITION_DESCRIPTION',
       geometryAttribute: 'SHAPE',
@@ -48,14 +65,16 @@ export function BansAndProhibitionsLayerConfig(ls: layerSettings) {
       },
     },
     {
-      type: 'wms',
+      type: 'esri-feature',
       id: 'bans-and-prohibitions-cat2',
       title: 'Fire Prohibitions - Category 2',
-      serviceUrl: ls.openmapsBaseUrl,
-      layerName:
-        'pub:WHSE_LAND_AND_NATURAL_RESOURCE.PROT_BANS_AND_PROHIBITIONS_SP',
-      sld: `@${window.location.protocol}//${window.location.host}/assets/js/smk/bans-cat2.sld`,
-      where: prohibitionCategoryCqlFilter(2),
+      attribution: 'Copyright © DataBC, Government of British Columbia',
+      serviceUrl: ls.bansAndProhibitionsURL,
+      where: prohibitionCategorySqlFilter(2),
+      drawingInfo: BANS_CAT2_DRAWING_INFO,
+      sharedBansCategory: 2,
+      maxAllowableOffset: BANS_MAX_ALLOWABLE_OFFSET,
+      geometryPrecision: BANS_GEOMETRY_PRECISION,
       opacity: 0.5,
       titleAttribute: 'ACCESS_PROHIBITION_DESCRIPTION',
       geometryAttribute: 'SHAPE',
@@ -92,14 +111,16 @@ export function BansAndProhibitionsLayerConfig(ls: layerSettings) {
       },
     },
     {
-      type: 'wms',
+      type: 'esri-feature',
       id: 'bans-and-prohibitions-cat3',
       title: 'Fire Prohibitions - Category 3',
-      serviceUrl: ls.openmapsBaseUrl,
-      layerName:
-        'pub:WHSE_LAND_AND_NATURAL_RESOURCE.PROT_BANS_AND_PROHIBITIONS_SP',
-      sld: `@${window.location.protocol}//${window.location.host}/assets/js/smk/bans-cat3.sld`,
-      where: prohibitionCategoryCqlFilter(3),
+      attribution: 'Copyright © DataBC, Government of British Columbia',
+      serviceUrl: ls.bansAndProhibitionsURL,
+      where: prohibitionCategorySqlFilter(3),
+      drawingInfo: BANS_CAT3_DRAWING_INFO,
+      sharedBansCategory: 3,
+      maxAllowableOffset: BANS_MAX_ALLOWABLE_OFFSET,
+      geometryPrecision: BANS_GEOMETRY_PRECISION,
       opacity: 0.4,
       titleAttribute: 'ACCESS_PROHIBITION_DESCRIPTION',
       geometryAttribute: 'SHAPE',

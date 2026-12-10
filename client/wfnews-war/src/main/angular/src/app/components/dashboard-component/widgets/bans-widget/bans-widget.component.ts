@@ -1,4 +1,3 @@
-import { HttpClient } from '@angular/common/http';
 import {
   AfterViewInit,
   ChangeDetectorRef,
@@ -9,10 +8,9 @@ import {
 import { Router } from '@angular/router';
 import { ResourcesRoutes } from '@app/utils';
 import {
-  compactSld,
   getBanMunicipalitiesFeatureCollection,
   loadBanMunicipalities,
-  prohibitionCategoryCqlFilter,
+  prohibitionCategoryPreviewLayer,
   prohibitionMunicipalitiesPreviewLayer,
 } from '@app/utils/prohibition-categories';
 import { MapConfigService } from '@app/services/map-config.service';
@@ -33,7 +31,6 @@ export class BansWidget implements OnInit, AfterViewInit {
   constructor(
     private appConfigService: AppConfigService,
     private cdr: ChangeDetectorRef,
-    private httpClient: HttpClient,
     private el: ElementRef,
     private router: Router,
     private mapConfigService: MapConfigService,
@@ -46,46 +43,26 @@ export class BansWidget implements OnInit, AfterViewInit {
   }
 
   ngAfterViewInit(): void {
-    const databcUrl = this.appConfigService
-      .getConfig()['mapServices']['openmapsBaseUrl'].toString();
+    const config = this.appConfigService.getConfig();
+    const databcUrl = config['mapServices']['openmapsBaseUrl'].toString();
+    const agolBansUrl = config['externalAppConfig']['AGOLBansAndProhibitions']
+      .toString()
+      .replace(/\/+$/, '');
 
-    const sld = (name: string) =>
-      this.httpClient
-        .get('assets/js/smk/' + name, { responseType: 'text' })
-        .toPromise();
+    this.municipalities = getBanMunicipalitiesFeatureCollection(
+      databcUrl,
+      agolBansUrl,
+    );
 
-    this.municipalities = getBanMunicipalitiesFeatureCollection(databcUrl);
-
-    Promise.all([
-      sld('bans-cat1.sld'),
-      sld('bans-cat2.sld'),
-      sld('bans-cat3.sld'),
-    ])
-      .then(([cat1sld, cat2sld, cat3sld]) => {
-        // SMK's wms layer takes the SLD and the CQL filter, so each of the
-        // three categories is a layer in the config.
-        const category = (id: string, sldBody: string, where: string) => ({
-          type: 'wms',
-          id,
-          title: id,
-          serviceUrl: databcUrl,
-          layerName: 'WHSE_LAND_AND_NATURAL_RESOURCE.PROT_BANS_AND_PROHIBITIONS_SP',
-          version: '1.1.1',
-          sld: compactSld(sldBody),
-          where,
-          opacity: 0.5,
-          isVisible: true,
-        });
-
-        return this.mapConfigService.getPreviewMapConfig({
-          maxZoom: 10,
-          layers: [
-            prohibitionMunicipalitiesPreviewLayer(),
-            category('bans-cat3', cat3sld, prohibitionCategoryCqlFilter(3)),
-            category('bans-cat2', cat2sld, prohibitionCategoryCqlFilter(2)),
-            category('bans-cat1', cat1sld, prohibitionCategoryCqlFilter(1)),
-          ],
-        });
+    this.mapConfigService
+      .getPreviewMapConfig({
+        maxZoom: 10,
+        layers: [
+          prohibitionMunicipalitiesPreviewLayer(),
+          prohibitionCategoryPreviewLayer(3, agolBansUrl),
+          prohibitionCategoryPreviewLayer(2, agolBansUrl),
+          prohibitionCategoryPreviewLayer(1, agolBansUrl),
+        ],
       })
       .then((cfg) => {
         this.mapConfig = [cfg];

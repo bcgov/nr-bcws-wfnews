@@ -1,7 +1,9 @@
 import {
-  ACTIVE_BANS_TYPENAME,
+  BANS_GEOMETRY_PRECISION,
+  BANS_MAX_ALLOWABLE_OFFSET,
   clearBanMunicipalitiesCache,
   fetchActiveBanFeatures,
+  fetchAgolBansFeatureCollection,
   fetchMunicipalityFeatures,
   MUNICIPALITIES_TYPENAME,
   MunicipalityFeature,
@@ -139,6 +141,20 @@ describe('ban-municipalities-filter', () => {
       expect(result[0]).toBe(detailedMuni);
       expect(result[0].geometry.coordinates[0].length).toBe(241);
     });
+
+    it('simplifies MultiPolygon parts individually even when one island ring is tiny', () => {
+      const kelowna = boxFeature('City of Kelowna', -119.52, 49.86, -119.42, 49.94, 'm-1');
+      const multiBan = {
+        type: 'MultiPolygon',
+        coordinates: [
+          [denseRing(-119.45, 49.9, 0.12, 240)],
+          [[[-122.0, 49.0], [-121.9999, 49.0], [-121.9999, 49.0001], [-122.0, 49.0]]],
+        ],
+      };
+
+      const result = selectBanMunicipalities([kelowna], [multiBan]);
+      expect(result).toEqual([kelowna]);
+    });
   });
 
   describe('fetchActiveBanFeatures and fetchMunicipalityFeatures', () => {
@@ -167,18 +183,64 @@ describe('ban-municipalities-filter', () => {
         }) as any;
       });
 
-      expect(await fetchActiveBanFeatures('https://openmaps.test/wms')).toBeNull();
+      expect(await fetchActiveBanFeatures('https://services6.test/Bans/FeatureServer/0/')).toBeNull();
 
-      const first = await fetchActiveBanFeatures('https://openmaps.test/wms');
-      const second = await fetchActiveBanFeatures('https://openmaps.test/wms');
+      const first = await fetchActiveBanFeatures('https://services6.test/Bans/FeatureServer/0/');
+      const second = await fetchActiveBanFeatures('https://services6.test/Bans/FeatureServer/0/');
 
       expect(fetchSpy).toHaveBeenCalledTimes(2);
-      expect(fetchSpy.calls.argsFor(1)[0]).toContain(
-        encodeURIComponent(ACTIVE_BANS_TYPENAME),
+      const banUrl = fetchSpy.calls.argsFor(1)[0] as string;
+      expect(banUrl.startsWith('https://services6.test/Bans/FeatureServer/0/query?')).toBe(true);
+      expect(banUrl).not.toContain('//query');
+      const parsed = new URL(banUrl);
+      expect(parsed.searchParams.get('where')).toBe('1=1');
+      expect(parsed.searchParams.get('outFields')).toBe('*');
+      expect(parsed.searchParams.get('outSR')).toBe('4326');
+      expect(parsed.searchParams.get('f')).toBe('geojson');
+      expect(parsed.searchParams.get('maxAllowableOffset')).toBe(
+        String(BANS_MAX_ALLOWABLE_OFFSET),
       );
+      expect(parsed.searchParams.get('geometryPrecision')).toBe(
+        String(BANS_GEOMETRY_PRECISION),
+      );
+      expect(parsed.searchParams.get('cacheHint')).toBe('true');
       expect(first.length).toBe(1);
       expect(first[0].category).toBe('Category 1,2');
       expect(second).toEqual(first);
+    });
+
+    it('shares one network fetch between fetchAgolBansFeatureCollection and fetchActiveBanFeatures until cleared', async () => {
+      const fetchSpy = spyOn(window, 'fetch').and.callFake(() =>
+        Promise.resolve({
+          ok: true,
+          json: () =>
+            Promise.resolve({
+              type: 'FeatureCollection',
+              features: [
+                {
+                  type: 'Feature',
+                  properties: { CATEGORY: 'Category 2,3' },
+                  geometry: { type: 'Polygon', coordinates: [KELOWNA_BAN_RING] },
+                },
+              ],
+            }),
+        }) as any,
+      );
+
+      const url = 'https://services6.test/Bans/FeatureServer/0/';
+      const [fc, activeBans] = await Promise.all([
+        fetchAgolBansFeatureCollection(url),
+        fetchActiveBanFeatures(url),
+      ]);
+
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      expect(fc.features.length).toBe(1);
+      expect(activeBans.length).toBe(1);
+      expect(activeBans[0].category).toBe('Category 2,3');
+
+      clearBanMunicipalitiesCache();
+      await fetchAgolBansFeatureCollection(url);
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
     });
 
     it('fetches municipality polygons, caches the promise, and retries after failure', async () => {

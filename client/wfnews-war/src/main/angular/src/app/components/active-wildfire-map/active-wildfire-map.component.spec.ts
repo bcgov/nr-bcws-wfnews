@@ -1,9 +1,6 @@
 import { UntypedFormControl } from '@angular/forms';
 import { Preferences } from '@capacitor/preferences';
-import {
-  ACTIVE_BANS_TYPENAME,
-  MUNICIPALITIES_TYPENAME,
-} from '@app/utils/ban-municipalities-filter';
+import { MUNICIPALITIES_TYPENAME } from '@app/utils/ban-municipalities-filter';
 import { clearBanMunicipalitiesCache } from '@app/utils/prohibition-categories';
 import { RECENT_SEARCH_STORAGE_KEY } from '@app/utils/recent-search';
 import { of } from 'rxjs';
@@ -156,7 +153,7 @@ describe('ActiveWildfireMapComponent initMap bans municipalities sync', () => {
   it('syncs bans-and-prohibitions-municipalities with cat1/2/3 visibility without touching abms-municipalities', async () => {
     spyOn(window, 'fetch').and.callFake((url: RequestInfo | URL) => {
       const text = String(url);
-      const features = text.includes(encodeURIComponent(ACTIVE_BANS_TYPENAME))
+      const features = text.includes('https://agol.test/bans/FeatureServer/0/query')
         ? [
             {
               properties: { CATEGORY: 'Category 2' },
@@ -196,7 +193,12 @@ describe('ActiveWildfireMapComponent initMap bans municipalities sync', () => {
         changedLayerVisibility: (cb: () => void) => {
           onVisibilityChanged = cb;
         },
-        layerId: { 'bans-and-prohibitions-municipalities': muniLayer },
+        layerId: {
+          'bans-and-prohibitions-municipalities': muniLayer,
+          'bans-and-prohibitions-cat1': {
+            config: { serviceUrl: 'https://agol.test/bans/FeatureServer/0' },
+          },
+        },
         displayContext: {
           layers: {
             isItemVisible: (id: string) => Boolean(visible[id]),
