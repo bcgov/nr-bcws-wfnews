@@ -58,7 +58,7 @@ export function compactSld(sld: string): string {
 
 export const BANS_MUNICIPALITIES_VECTOR_STYLE = {
   fillColor: '#CDAA66',
-  fillOpacity: 0.3,
+  fillOpacity: 0.6,
   strokeColor: '#888888',
   strokeWidth: 1,
   strokeOpacity: 1,
