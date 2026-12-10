@@ -15,7 +15,7 @@ import { MatAutocompleteTrigger } from "@angular/material/autocomplete";
 import { MatDialog } from "@angular/material/dialog";
 import { MatSnackBar } from "@angular/material/snack-bar";
 import { ActivatedRoute, ParamMap, Router } from "@angular/router";
-import { PERMISSION_DIALOG } from "@app/components/common/permission-banner/permission-banner.constants";
+import { PERMISSION_DIALOG } from "@app/components/common/permission-dialog/permission.constants";
 import { PermissionDialogService } from "@app/components/common/permission-dialog/permission-dialog.service";
 import { WildfireNotificationDialogComponent } from "@app/components/wildfire-notification-dialog/wildfire-notification-dialog.component";
 import { AGOLService } from "@app/services/AGOL-service";

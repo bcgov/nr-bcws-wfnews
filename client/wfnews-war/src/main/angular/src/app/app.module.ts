@@ -115,9 +115,8 @@ import { VideoGalleryPanel } from './components/admin-incident-form/video-galler
 import { BaseDialogComponent } from './components/base-dialog/base-dialog.component';
 import { AdvisorySectionComponent } from './components/common/advisory-section/advisory-section.component';
 import { AlertOrderBannerComponent } from './components/common/alert-order-banner/alert-order-banner.component';
-import { AppUpdateBannerComponent } from './components/common/app-update-banner/app-update-banner.component';
 import { AppUpdateDialogComponent } from './components/common/app-update-dialog/app-update-dialog.component';
-import { PermissionBannerComponent } from './components/common/permission-banner/permission-banner.component';
+import { NoticeBannerComponent } from './components/common/notice-banner/notice-banner.component';
 import { PermissionDialogComponent } from './components/common/permission-dialog/permission-dialog.component';
 import { RofNotDeliveredDialogComponent } from './components/report-of-fire/not-delivered-dialog/rof-not-delivered-dialog.component';
 import { DeferLoadDirective } from './components/common/defer-load/defer-load.directive';
@@ -424,9 +423,8 @@ export const DATE_FORMATS = {
     ImagePanelComponent,
     MapToggleButtonComponent,
     AlertOrderBannerComponent,
-    AppUpdateBannerComponent,
     AppUpdateDialogComponent,
-    PermissionBannerComponent,
+    NoticeBannerComponent,
     PermissionDialogComponent,
     RofNotDeliveredDialogComponent,
     DeferLoadDirective,

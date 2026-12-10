@@ -7,7 +7,7 @@ import {
   ConfirmationDialogComponent,
   confirmationDialogConfig,
 } from '@app/components/common/confirmation-dialog/confirmation-dialog.component';
-import { PERMISSION_DIALOG } from '@app/components/common/permission-banner/permission-banner.constants';
+import { PERMISSION_DIALOG } from '@app/components/common/permission-dialog/permission.constants';
 import { PermissionDialogService } from '@app/components/common/permission-dialog/permission-dialog.service';
 import { NotificationMapComponent } from '@app/components/saved/add-saved-location/notification-map/notification-map.component';
 import {

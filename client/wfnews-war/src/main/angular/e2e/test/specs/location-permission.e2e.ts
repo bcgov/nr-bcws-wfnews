@@ -110,7 +110,7 @@ describe('The location permission', () => {
     // Deny through the banner, so the state reaches "denied".
     await inWebview(async () => {
       await driver.execute(() => {
-        const button = document.querySelector('permission-banner .banner-button');
+        const button = document.querySelector('notice-banner .banner-button');
         if (button) (button as HTMLElement).click();
       });
     });

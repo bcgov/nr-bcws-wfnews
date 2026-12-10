@@ -6,12 +6,12 @@
             label="Add new" iconPath="/assets/images/svg-icons/Type.svg"
             (buttonClicked)="addNewLocation()"></wfnews-button>
       </div>
-      <permission-banner *ngIf="showPermissionBanner"
+      <notice-banner *ngIf="showPermissionBanner"
           [heading]="bannerText.push.heading"
           [message]="bannerText.push.message.savedLocations"
           [actionLabel]="pushBannerAction"
           (action)="onTurnOnNotifications()">
-      </permission-banner>
+      </notice-banner>
       <div class="section-card" *ngIf="!savedLocations.length" (click)="addNewLocation()">
           <div class="add-location-content flex-enabled">
               <img alt="icon" class="location-icon" src="/assets/images/svg-icons/location-grey.svg">

@@ -73,10 +73,10 @@
     </div>
 
     <div class="rof-button-container submit-button-row" [class.not-saved]="offerCall">
-      <permission-banner *ngIf="notSaved" [heading]="notSavedTitle" [message]="notSavedMessage">
-      </permission-banner>
-      <permission-banner *ngIf="resend && !notSaved" [heading]="resendTitle" [message]="resendMessage">
-      </permission-banner>
+      <notice-banner *ngIf="notSaved" [heading]="notSavedTitle" [message]="notSavedMessage">
+      </notice-banner>
+      <notice-banner *ngIf="resend && !notSaved" [heading]="resendTitle" [message]="resendMessage">
+      </notice-banner>
       <wfnews-button variant="primary" size="large" [label]="notSaved ? 'Try again' : 'Submit Report'"
         [disabled]="submitting"
         [iconPathEnd]="submitting ? null : '/assets/images/svg-icons/send.svg'"

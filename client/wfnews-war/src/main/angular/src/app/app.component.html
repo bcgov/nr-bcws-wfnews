@@ -1,8 +1,13 @@
 <div class="app-shell">
-<wfnews-app-update-banner
-  *ngIf="updateRequired"
-  (updateClicked)="onUpdateRequiredClick()">
-</wfnews-app-update-banner>
+<div class="app-update-banner" *ngIf="updateRequired">
+  <notice-banner
+    role="alert"
+    heading="Update Required"
+    message="A newer version of the app is required. Update now for the latest wildfire information."
+    actionLabel="Update Now"
+    (action)="onUpdateRequiredClick()">
+  </notice-banner>
+</div>
 <wf-application id="main-app" class="wfnews-application"
     [ngClass]="'orientation-' + orientation"
     [config]="applicationConfig"

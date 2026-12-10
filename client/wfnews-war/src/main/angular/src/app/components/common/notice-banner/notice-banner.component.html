@@ -1,7 +1,7 @@
-<div class="permission-banner" role="status">
+<div class="notice-banner" [attr.role]="role">
     <img *ngIf="success" alt="" class="banner-icon banner-success" src="/assets/images/svg-icons/check-circle-green.svg">
     <mat-spinner *ngIf="!success && busy" class="banner-icon" [diameter]="20"></mat-spinner>
-    <img *ngIf="!success && !busy" alt="warning" class="banner-icon" [src]="icon">
+    <img *ngIf="!success && !busy" alt="" class="banner-icon" [src]="icon">
     <div class="banner-text">
         <span *ngIf="heading" class="banner-title">{{ heading }}</span>
         <span class="banner-message">{{ message }}</span>

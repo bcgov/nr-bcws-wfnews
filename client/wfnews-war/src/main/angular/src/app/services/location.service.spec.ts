@@ -1,4 +1,4 @@
-import { PERMISSION_DIALOG } from '@app/components/common/permission-banner/permission-banner.constants';
+import { PERMISSION_DIALOG } from '@app/components/common/permission-dialog/permission.constants';
 import { LocationService } from './location.service';
 
 const POSITION = { coords: { latitude: 48.4, longitude: -123.4 } };

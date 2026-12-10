@@ -15,6 +15,14 @@
   padding-right: env(safe-area-inset-right);
 }
 
+.app-update-banner {
+  flex: 0 0 auto;
+  position: relative;
+  z-index: 2;
+  padding: 8px 12px;
+  background: #fff;
+}
+
 ::ng-deep .wfnews-application {
   overflow: hidden;
   position: relative;

@@ -1,22 +1,17 @@
 @import "src/styles/variables";
 
+// The parent sizes the banner, so the host must be a block that fills its column.
 :host {
   display: block;
-  flex: 0 0 auto;
-  position: relative;
-  z-index: 2;
+  width: 100%;
 }
 
-.app-update-banner-host {
-  padding: 8px 12px;
-  background: #fff;
-}
-
-.app-update-banner {
+.notice-banner {
   box-sizing: border-box;
   width: 100%;
   padding: 16px;
   border-radius: 8px;
+  // neutral, not amber: yellow is the Evacuation Alert colour (alert-order-banner)
   border: $border-card;
   background: #fff;
   box-shadow: $shadow-card;
@@ -29,6 +24,19 @@
     height: 20px;
     flex-shrink: 0;
     margin-top: 2px;
+  }
+
+  // The same dark grey as the warning icon it replaces.
+  mat-spinner ::ng-deep circle {
+    stroke: #313132;
+  }
+
+  .banner-success {
+    animation: banner-success-pop 400ms ease-out;
+
+    @media (prefers-reduced-motion: reduce) {
+      animation: none;
+    }
   }
 
   .banner-text {
@@ -52,6 +60,7 @@
   }
 
   .banner-button {
+    // BC Design System inline alert: the actions slot sits bottom-right.
     align-self: flex-end;
     margin-top: 4px;
     border: none;
@@ -62,5 +71,19 @@
     font-family: "BCSans", "Open Sans", Verdana, Arial, sans-serif;
     font-size: 16px;
     font-weight: 600;
+  }
+}
+
+@keyframes banner-success-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+  100% {
+    transform: scale(1);
   }
 }

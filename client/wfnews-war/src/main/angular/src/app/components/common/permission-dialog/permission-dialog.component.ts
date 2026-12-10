@@ -3,7 +3,7 @@ import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import {
   locationBannerAction,
   PERMISSION_DIALOG,
-} from '@app/components/common/permission-banner/permission-banner.constants';
+} from '@app/components/common/permission-dialog/permission.constants';
 import { CapacitorService } from '@app/services/capacitor-service';
 import {
   PermissionKind,
