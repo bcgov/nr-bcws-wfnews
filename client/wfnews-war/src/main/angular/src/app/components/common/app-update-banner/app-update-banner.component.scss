@@ -1,20 +1,18 @@
 @import "src/styles/variables";
 
-.app-update-banner-host {
-  position: fixed;
-  left: 12px;
-  right: 12px;
-  bottom: calc(76px + env(safe-area-inset-bottom));
-  z-index: 999999;
-  pointer-events: none;
+:host {
+  display: block;
+  flex: 0 0 auto;
+  position: relative;
+  z-index: 2;
+}
 
-  &.full-screen {
-    bottom: calc(12px + env(safe-area-inset-bottom));
-  }
+.app-update-banner-host {
+  padding: 8px 12px;
+  background: #fff;
 }
 
 .app-update-banner {
-  pointer-events: auto;
   box-sizing: border-box;
   width: 100%;
   padding: 16px;

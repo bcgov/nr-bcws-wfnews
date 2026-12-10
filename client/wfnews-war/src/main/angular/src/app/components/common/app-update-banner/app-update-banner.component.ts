@@ -1,4 +1,4 @@
-import { Component, EventEmitter, Input, Output } from '@angular/core';
+import { Component, EventEmitter, Output } from '@angular/core';
 
 @Component({
   selector: 'wfnews-app-update-banner',
@@ -6,7 +6,6 @@ import { Component, EventEmitter, Input, Output } from '@angular/core';
   styleUrls: ['./app-update-banner.component.scss'],
 })
 export class AppUpdateBannerComponent {
-  @Input() isFullScreen = false;
   @Output() updateClicked = new EventEmitter<void>();
 
   onUpdateClick(): void {
