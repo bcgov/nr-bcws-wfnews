@@ -3,6 +3,7 @@ import { AppVersionPolicy } from '@app/services/app-version-policy.service';
 import { NEVER, of, throwError } from 'rxjs';
 import {
   AppUpdateCheckService,
+  DISMISSED_APP_UPDATE_BUILD_KEY,
   UPDATE_CHECK_TIMEOUT_MS,
   evaluateAppVersionPolicy,
 } from './app-update-check.service';
@@ -40,12 +41,16 @@ describe('AppUpdateCheckService', () => {
       'openExternalUrl',
       'openInBrowser',
       'openWindow',
+      'getPreference',
+      'setPreference',
     ]);
     pluginsSpy.isNativePlatform.and.returnValue(true);
     pluginsSpy.getPlatform.and.returnValue('android');
     pluginsSpy.getAppInfo.and.returnValue(Promise.resolve({ build: '1099', version: '2.7.0' }));
     pluginsSpy.openExternalUrl.and.returnValue(Promise.resolve({ completed: true }));
     pluginsSpy.openInBrowser.and.returnValue(Promise.resolve());
+    pluginsSpy.getPreference.and.returnValue(Promise.resolve(null));
+    pluginsSpy.setPreference.and.returnValue(Promise.resolve());
 
     service = new AppUpdateCheckService(
       policyServiceSpy,
@@ -78,6 +83,13 @@ describe('AppUpdateCheckService', () => {
       expect(evaluateAppVersionPolicy(minOnly, 'android', 1049)).toBe('required');
       expect(evaluateAppVersionPolicy(minOnly, 'android', 1050)).toBe('none');
       expect(evaluateAppVersionPolicy(minOnly, 'ios', 100)).toBe('none');
+    });
+
+    it('suppresses available prompt until latestBuild exceeds dismissedBuild while still enforcing required', () => {
+      expect(evaluateAppVersionPolicy(samplePolicy, 'android', 1099, 1100)).toBe('none');
+      expect(evaluateAppVersionPolicy(samplePolicy, 'android', 1099, 1150)).toBe('none');
+      expect(evaluateAppVersionPolicy(samplePolicy, 'android', 1099, 1099)).toBe('available');
+      expect(evaluateAppVersionPolicy(samplePolicy, 'android', 1049, 1100)).toBe('required');
     });
   });
 
@@ -132,6 +144,7 @@ describe('AppUpdateCheckService', () => {
       expect(await service.checkForUpdate()).toEqual({
         status: 'available',
         platform: 'android',
+        latestBuild: 1100,
       });
 
       pluginsSpy.getPlatform.and.returnValue('ios');
@@ -140,6 +153,76 @@ describe('AppUpdateCheckService', () => {
         status: 'required',
         platform: 'ios',
       });
+    });
+
+    it('skips optional prompt when latestBuild was dismissed and re-prompts on newer latestBuild', async () => {
+      pluginsSpy.getPreference.and.returnValue(Promise.resolve('1100'));
+      pluginsSpy.getAppInfo.and.returnValue(Promise.resolve({ build: '1099' }));
+
+      expect(await service.checkForUpdate()).toEqual({ status: 'none' });
+      expect(pluginsSpy.getPreference).toHaveBeenCalledWith(
+        DISMISSED_APP_UPDATE_BUILD_KEY,
+      );
+
+      policyServiceSpy.fetchPublicPolicy.and.returnValue(
+        of({
+          android: { latestBuild: 1101, minimumBuild: 1050 },
+          ios: { latestBuild: 420, minimumBuild: 410 },
+        }),
+      );
+      expect(await service.checkForUpdate()).toEqual({
+        status: 'available',
+        platform: 'android',
+        latestBuild: 1101,
+      });
+    });
+
+    it('still returns required when minimumBuild is not met even if latestBuild was dismissed', async () => {
+      pluginsSpy.getPreference.and.returnValue(Promise.resolve('1100'));
+      pluginsSpy.getAppInfo.and.returnValue(Promise.resolve({ build: '1049' }));
+
+      expect(await service.checkForUpdate()).toEqual({
+        status: 'required',
+        platform: 'android',
+      });
+    });
+
+    it('falls back to dismissedBuild = 0 when reading preferences fails', async () => {
+      pluginsSpy.getPreference.and.returnValue(
+        Promise.reject(new Error('Preferences unavailable')),
+      );
+      pluginsSpy.getAppInfo.and.returnValue(Promise.resolve({ build: '1099' }));
+
+      expect(await service.checkForUpdate()).toEqual({
+        status: 'available',
+        platform: 'android',
+        latestBuild: 1100,
+      });
+    });
+  });
+
+  describe('dismissUpdatePrompt', () => {
+    it('stores positive dismissed build and ignores invalid values or storage failures', async () => {
+      await service.dismissUpdatePrompt(1100);
+      expect(pluginsSpy.setPreference).toHaveBeenCalledWith(
+        DISMISSED_APP_UPDATE_BUILD_KEY,
+        '1100',
+      );
+
+      pluginsSpy.setPreference.calls.reset();
+      await service.dismissUpdatePrompt(0);
+      await service.dismissUpdatePrompt(-5);
+      await service.dismissUpdatePrompt(NaN);
+      expect(pluginsSpy.setPreference).not.toHaveBeenCalled();
+
+      pluginsSpy.setPreference.and.returnValue(
+        Promise.reject(new Error('Write failed')),
+      );
+      await service.dismissUpdatePrompt(1105);
+      expect(pluginsSpy.setPreference).toHaveBeenCalledWith(
+        DISMISSED_APP_UPDATE_BUILD_KEY,
+        '1105',
+      );
     });
   });
 

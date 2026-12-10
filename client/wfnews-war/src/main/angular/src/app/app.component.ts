@@ -523,6 +523,10 @@ export class AppComponent implements OnDestroy, OnInit, AfterViewInit {
           .subscribe((choice) => {
             if (choice === 'update') {
               void this.appUpdateCheckService.openStore(result.platform);
+            } else {
+              void this.appUpdateCheckService.dismissUpdatePrompt(
+                result.latestBuild,
+              );
             }
           });
       }
