@@ -117,6 +117,7 @@ import { AdvisorySectionComponent } from './components/common/advisory-section/a
 import { AlertOrderBannerComponent } from './components/common/alert-order-banner/alert-order-banner.component';
 import { AppUpdateDialogComponent } from './components/common/app-update-dialog/app-update-dialog.component';
 import { NoticeBannerComponent } from './components/common/notice-banner/notice-banner.component';
+import { NoticeDialogComponent } from './components/common/notice-dialog/notice-dialog.component';
 import { PermissionDialogComponent } from './components/common/permission-dialog/permission-dialog.component';
 import { RofNotDeliveredDialogComponent } from './components/report-of-fire/not-delivered-dialog/rof-not-delivered-dialog.component';
 import { DeferLoadDirective } from './components/common/defer-load/defer-load.directive';
@@ -425,6 +426,7 @@ export const DATE_FORMATS = {
     AlertOrderBannerComponent,
     AppUpdateDialogComponent,
     NoticeBannerComponent,
+    NoticeDialogComponent,
     PermissionDialogComponent,
     RofNotDeliveredDialogComponent,
     DeferLoadDirective,

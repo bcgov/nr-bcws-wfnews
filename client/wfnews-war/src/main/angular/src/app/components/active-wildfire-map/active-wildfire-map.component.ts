@@ -15,6 +15,7 @@ import { MatAutocompleteTrigger } from "@angular/material/autocomplete";
 import { MatDialog } from "@angular/material/dialog";
 import { MatSnackBar } from "@angular/material/snack-bar";
 import { ActivatedRoute, ParamMap, Router } from "@angular/router";
+import { noticeDialogConfig } from "@app/components/common/notice-dialog/notice-dialog.component";
 import { PERMISSION_DIALOG } from "@app/components/common/permission-dialog/permission.constants";
 import { PermissionDialogService } from "@app/components/common/permission-dialog/permission-dialog.service";
 import { WildfireNotificationDialogComponent } from "@app/components/wildfire-notification-dialog/wildfire-notification-dialog.component";
@@ -444,8 +445,7 @@ export class ActiveWildfireMapComponent
                 const dialogRef = this.dialog.open(
                   WildfireNotificationDialogComponent,
                   {
-                    autoFocus: false,
-                    width: "80vw",
+                    ...noticeDialogConfig,
                     data: {
                       title: "This wildfire is Out",
                       text: "The wildfire is extinguished. To find this wildfire on the map, turn on the 'Out Wildfires' map layer.",
@@ -470,8 +470,7 @@ export class ActiveWildfireMapComponent
               fireIsOutOrNotFound = true;
               console.error("Error fetching published incident:", error);
               this.dialog.open(WildfireNotificationDialogComponent, {
-                autoFocus: false,
-                width: "80vw",
+                ...noticeDialogConfig,
                 data: {
                   title: "Wildfire not found",
                   text: "The wildfire you're looking for may have been a duplicate or entered in error, and has now been removed.",

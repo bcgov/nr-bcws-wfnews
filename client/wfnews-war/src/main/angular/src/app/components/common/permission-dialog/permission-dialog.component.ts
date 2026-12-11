@@ -33,7 +33,6 @@ const RECHECK_INTERVAL = 2 * 1000;
 @Component({
   selector: 'wfnews-permission-dialog',
   templateUrl: './permission-dialog.component.html',
-  styleUrls: ['./permission-dialog.component.scss'],
 })
 export class PermissionDialogComponent implements OnDestroy {
   readonly text = PERMISSION_DIALOG;

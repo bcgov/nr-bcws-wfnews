@@ -31,6 +31,7 @@ import {
   AppUpdateDialogComponent,
   AppUpdateDialogResult,
 } from './components/common/app-update-dialog/app-update-dialog.component';
+import { noticeDialogConfig } from './components/common/notice-dialog/notice-dialog.component';
 import { DisclaimerDialogComponent } from './components/disclaimer-dialog/disclaimer-dialog.component';
 import {
   AppUpdateCheckService,
@@ -513,10 +514,8 @@ export class AppComponent implements OnDestroy, OnInit, AfterViewInit {
           .open<AppUpdateDialogComponent, undefined, AppUpdateDialogResult>(
             AppUpdateDialogComponent,
             {
-              autoFocus: false,
+              ...noticeDialogConfig,
               disableClose: true,
-              width: '80vw',
-              maxWidth: '400px',
             },
           )
           .afterClosed()
