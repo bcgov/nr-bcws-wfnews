@@ -3,7 +3,7 @@ import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 import {
   locationBannerAction,
   PERMISSION_DIALOG,
-} from '@app/components/common/permission-banner/permission-banner.constants';
+} from '@app/components/common/permission-dialog/permission.constants';
 import { CapacitorService } from '@app/services/capacitor-service';
 import {
   PermissionKind,
@@ -33,7 +33,6 @@ const RECHECK_INTERVAL = 2 * 1000;
 @Component({
   selector: 'wfnews-permission-dialog',
   templateUrl: './permission-dialog.component.html',
-  styleUrls: ['./permission-dialog.component.scss'],
 })
 export class PermissionDialogComponent implements OnDestroy {
   readonly text = PERMISSION_DIALOG;

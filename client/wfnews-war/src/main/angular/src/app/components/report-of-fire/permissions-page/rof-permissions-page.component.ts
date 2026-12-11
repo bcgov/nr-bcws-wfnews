@@ -7,7 +7,7 @@ import {
 import {
   locationBannerAction,
   PERMISSION_BANNER,
-} from '@app/components/common/permission-banner/permission-banner.constants';
+} from '@app/components/common/permission-dialog/permission.constants';
 import { ReportOfFirePage } from '@app/components/report-of-fire/report-of-fire.component';
 import { CapacitorService } from '@app/services/capacitor-service';
 import { Position } from '@app/services/location.service';

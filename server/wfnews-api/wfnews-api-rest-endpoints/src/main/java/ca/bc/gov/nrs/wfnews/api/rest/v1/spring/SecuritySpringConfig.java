@@ -103,6 +103,10 @@ public class SecuritySpringConfig {
 							"/publicExternalUri/**", HttpMethod.GET.name()))
 					.requestMatchers(new AntPathRequestMatcher(
 							"/publicSituationReport/**", HttpMethod.GET.name()))
+					.requestMatchers(new AntPathRequestMatcher(
+							"/publicAppVersionPolicy/**", HttpMethod.OPTIONS.name()))
+					.requestMatchers(new AntPathRequestMatcher(
+							"/publicAppVersionPolicy/**", HttpMethod.GET.name()))
 					.requestMatchers(new AntPathRequestMatcher("/statistics/**",
 							HttpMethod.GET.name()))
 					.requestMatchers(new AntPathRequestMatcher("/mail/**",

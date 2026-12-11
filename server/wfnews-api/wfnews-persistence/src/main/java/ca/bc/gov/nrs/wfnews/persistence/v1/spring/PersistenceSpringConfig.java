@@ -22,11 +22,13 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
 
+import ca.bc.gov.nrs.wfnews.persistence.v1.dao.AppVersionPolicyDao;
 import ca.bc.gov.nrs.wfnews.persistence.v1.dao.AttachmentDao;
 import ca.bc.gov.nrs.wfnews.persistence.v1.dao.ExternalUriDao;
 import ca.bc.gov.nrs.wfnews.persistence.v1.dao.PublishedIncidentDao;
 import ca.bc.gov.nrs.wfnews.persistence.v1.dao.SituationReportDao;
 import ca.bc.gov.nrs.wfnews.persistence.v1.dao.StatisticsDao;
+import ca.bc.gov.nrs.wfnews.persistence.v1.dao.mybatis.AppVersionPolicyDaoImpl;
 import ca.bc.gov.nrs.wfnews.persistence.v1.dao.mybatis.AttachmentDaoImpl;
 import ca.bc.gov.nrs.wfnews.persistence.v1.dao.mybatis.ExternalUriDaoImpl;
 import ca.bc.gov.nrs.wfnews.persistence.v1.dao.mybatis.PublishedIncidentDaoImpl;
@@ -119,5 +121,10 @@ public class PersistenceSpringConfig {
 	@Bean
 	public StatisticsDao statisticsDao() {
 		return new StatisticsDaoImpl();
+	}
+
+	@Bean
+	public AppVersionPolicyDao appVersionPolicyDao() {
+		return new AppVersionPolicyDaoImpl();
 	}
 }

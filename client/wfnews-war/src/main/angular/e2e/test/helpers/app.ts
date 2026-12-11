@@ -179,7 +179,7 @@ export async function bannerIsShowing(): Promise<boolean> {
   return inWebview(async () =>
     Boolean(
       await driver.execute(() => {
-        return Array.from(document.querySelectorAll('permission-banner')).some((banner) => {
+        return Array.from(document.querySelectorAll('notice-banner')).some((banner) => {
           const rect = banner.getBoundingClientRect();
           const style = window.getComputedStyle(banner);
           return (
@@ -198,7 +198,7 @@ export async function bannerText(): Promise<string> {
   return inWebview(async () =>
     String(
       (await driver.execute(() => {
-        const banner = Array.from(document.querySelectorAll('permission-banner')).find(
+        const banner = Array.from(document.querySelectorAll('notice-banner')).find(
           (el) => el.getBoundingClientRect().height > 0,
         );
         return banner ? (banner as HTMLElement).innerText : '';
@@ -211,7 +211,7 @@ export async function bannerText(): Promise<string> {
 export async function tapBanner(): Promise<boolean> {
   const tapped = await inWebview(async () =>
     driver.execute(() => {
-      const banner = Array.from(document.querySelectorAll('permission-banner')).find(
+      const banner = Array.from(document.querySelectorAll('notice-banner')).find(
         (el) => el.getBoundingClientRect().height > 0,
       );
       const button = banner?.querySelector('.banner-button');

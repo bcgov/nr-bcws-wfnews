@@ -5,7 +5,7 @@ import {
   ConfirmationDialogComponent,
   confirmationDialogConfig,
 } from '@app/components/common/confirmation-dialog/confirmation-dialog.component';
-import { PERMISSION_BANNER } from '@app/components/common/permission-banner/permission-banner.constants';
+import { PERMISSION_BANNER } from '@app/components/common/permission-dialog/permission.constants';
 import { LocationData } from '@app/components/wildfires-list-header/filter-by-location/filter-by-location-dialog.component';
 import { AGOLService } from '@app/services/AGOL-service';
 import {

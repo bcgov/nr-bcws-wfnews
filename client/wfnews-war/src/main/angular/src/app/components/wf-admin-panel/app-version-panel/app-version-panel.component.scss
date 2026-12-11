@@ -1,0 +1,49 @@
+@import "../../../../styles/variables";
+@import "notosans-fontface/scss/notosans-fontface";
+
+.report-panel {
+  margin: 10px;
+  padding: 10px;
+  background-color: #fdfdfd;
+}
+
+.counts-panel {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.half-size {
+  flex: 0 0 50%;
+  box-sizing: border-box;
+  padding: 0.5rem 1rem;
+}
+
+.button-bar {
+  width: 100%;
+  display: flex;
+  flex-flow: row-reverse;
+  box-sizing: border-box;
+  padding: 15px 15px 5px 15px;
+}
+
+.loading-state,
+.error-state {
+  margin: 10px;
+  padding: 24px;
+  background-color: #fdfdfd;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.bounds-error {
+  color: #d32f2f;
+  font-size: 12px;
+  padding: 0 1rem;
+  margin-top: 4px;
+}
+
+::ng-deep .mdc-snackbar__surface {
+  background-color: transparent !important;
+}

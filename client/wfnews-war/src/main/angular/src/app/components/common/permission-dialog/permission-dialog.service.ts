@@ -1,5 +1,6 @@
 import { Injectable } from '@angular/core';
 import { MatDialog } from '@angular/material/dialog';
+import { noticeDialogConfig } from '@app/components/common/notice-dialog/notice-dialog.component';
 import {
   PermissionKind,
   PermissionService,
@@ -51,9 +52,7 @@ export class PermissionDialogService {
       PermissionDialogData,
       PermissionDialogResult
     >(PermissionDialogComponent, {
-      autoFocus: false,
-      width: '80vw',
-      maxWidth: '400px',
+      ...noticeDialogConfig,
       data: { kind, state, ...options },
     });
     return ref

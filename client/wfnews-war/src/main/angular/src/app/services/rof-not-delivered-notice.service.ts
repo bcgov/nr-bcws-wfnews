@@ -5,6 +5,7 @@ import {
   ConfirmationDialogComponent,
   confirmationDialogConfig,
 } from '@app/components/common/confirmation-dialog/confirmation-dialog.component';
+import { noticeDialogConfig } from '@app/components/common/notice-dialog/notice-dialog.component';
 import {
   ROF_DISCARD_CONFIRM,
   RofNotDeliveredDialogComponent,
@@ -54,7 +55,7 @@ export class RofNotDeliveredNotice {
       this.dialog
         .open<RofNotDeliveredDialogComponent, RofNotDeliveredDialogData, RofNotDeliveredDialogResult>(
           RofNotDeliveredDialogComponent,
-          { autoFocus: false, disableClose: true, width: '80vw', maxWidth: '400px', data: { reports, canReview } },
+          { ...noticeDialogConfig, disableClose: true, data: { reports, canReview } },
         )
         .afterClosed()
         .subscribe((result) => (canReview ? this.afterReviewPopup(reports[0], result) : this.afterCallPopup(reports, result)));

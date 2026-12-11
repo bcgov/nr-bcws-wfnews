@@ -115,7 +115,9 @@ import { VideoGalleryPanel } from './components/admin-incident-form/video-galler
 import { BaseDialogComponent } from './components/base-dialog/base-dialog.component';
 import { AdvisorySectionComponent } from './components/common/advisory-section/advisory-section.component';
 import { AlertOrderBannerComponent } from './components/common/alert-order-banner/alert-order-banner.component';
-import { PermissionBannerComponent } from './components/common/permission-banner/permission-banner.component';
+import { AppUpdateDialogComponent } from './components/common/app-update-dialog/app-update-dialog.component';
+import { NoticeBannerComponent } from './components/common/notice-banner/notice-banner.component';
+import { NoticeDialogComponent } from './components/common/notice-dialog/notice-dialog.component';
 import { PermissionDialogComponent } from './components/common/permission-dialog/permission-dialog.component';
 import { RofNotDeliveredDialogComponent } from './components/report-of-fire/not-delivered-dialog/rof-not-delivered-dialog.component';
 import { DeferLoadDirective } from './components/common/defer-load/defer-load.directive';
@@ -290,6 +292,7 @@ import { ContactWidgetDialogComponent } from './components/sticky-widget/contact
 import { WeatherHistoryOptionsDialogComponent } from './components/weather/weather-history-options-dialog/weather-history-options-dialog.component';
 import { WeatherHistoryComponent } from './components/weather/weather-history/weather-history.component';
 import { WeatherPanelComponent } from './components/weather/weather-panel/weather-panel.component';
+import { AdminAppVersionPanelComponent } from './components/wf-admin-panel/app-version-panel/app-version-panel.component';
 import { AdminEditDashboard } from './components/wf-admin-panel/dashboard-panel/edit-dashboard.component';
 import { WfAdminPanelComponentDesktop } from './components/wf-admin-panel/wf-admin-panel.component.desktop';
 import { WFMapContainerComponent } from './components/wf-map-container/wf-map-container.component';
@@ -374,6 +377,7 @@ export const DATE_FORMATS = {
     ImageCardPanel,
     Dashboard,
     AdminEditDashboard,
+    AdminAppVersionPanelComponent,
     WeatherPanelComponent,
     WildfirewResourcesComponent,
     ResourcePanelComponent,
@@ -420,7 +424,9 @@ export const DATE_FORMATS = {
     ImagePanelComponent,
     MapToggleButtonComponent,
     AlertOrderBannerComponent,
-    PermissionBannerComponent,
+    AppUpdateDialogComponent,
+    NoticeBannerComponent,
+    NoticeDialogComponent,
     PermissionDialogComponent,
     RofNotDeliveredDialogComponent,
     DeferLoadDirective,
