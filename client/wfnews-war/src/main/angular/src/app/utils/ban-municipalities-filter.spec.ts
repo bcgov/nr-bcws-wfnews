@@ -243,6 +243,53 @@ describe('ban-municipalities-filter', () => {
       expect(fetchSpy).toHaveBeenCalledTimes(2);
     });
 
+    it('repairs flattened AGOL MultiPolygon holes in fetchAgolBansFeatureCollection', async () => {
+      spyOn(window, 'fetch').and.callFake(() =>
+        Promise.resolve({
+          ok: true,
+          json: () =>
+            Promise.resolve({
+              type: 'FeatureCollection',
+              features: [
+                {
+                  type: 'Feature',
+                  properties: { OBJECTID: 1, CATEGORY: 'Category 2,3' },
+                  geometry: {
+                    type: 'MultiPolygon',
+                    coordinates: [
+                      [
+                        [
+                          [-121.0, 50.0],
+                          [-121.0, 51.0],
+                          [-120.0, 51.0],
+                          [-120.0, 50.0],
+                          [-121.0, 50.0],
+                        ],
+                      ],
+                      [
+                        [
+                          [-120.5, 50.6],
+                          [-120.2, 50.6],
+                          [-120.2, 50.8],
+                          [-120.5, 50.8],
+                          [-120.5, 50.6],
+                        ],
+                      ],
+                    ],
+                  },
+                },
+              ],
+            }),
+        }) as any,
+      );
+
+      const fc = await fetchAgolBansFeatureCollection('https://services6.test/Bans/FeatureServer/0');
+      expect(fc.features.length).toBe(1);
+      expect(fc.features[0].geometry.type).toBe('MultiPolygon');
+      expect(fc.features[0].geometry.coordinates.length).toBe(1);
+      expect(fc.features[0].geometry.coordinates[0].length).toBe(2);
+    });
+
     it('fetches municipality polygons, caches the promise, and retries after failure', async () => {
       let calls = 0;
       const fetchSpy = spyOn(window, 'fetch').and.callFake(() => {

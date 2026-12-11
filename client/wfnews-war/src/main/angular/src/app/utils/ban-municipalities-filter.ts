@@ -1,4 +1,5 @@
 import * as turf from '@turf/turf';
+import { repairFlattenedMultiPolygons } from './agol-geometry';
 
 export const MUNICIPALITIES_TYPENAME =
   'pub:WHSE_LEGAL_ADMIN_BOUNDARIES.ABMS_MUNICIPALITIES_SP';
@@ -263,10 +264,11 @@ export function fetchAgolBansFeatureCollection(
   agolBansGeoJsonPromise ??= fetch(url)
     .then((resp) => (resp.ok ? resp.json() : Promise.reject(resp.status)))
     .then(
-      (data): GeoJsonFeatureCollection => ({
-        type: 'FeatureCollection',
-        features: Array.isArray(data?.features) ? data.features : [],
-      }),
+      (data): GeoJsonFeatureCollection =>
+        repairFlattenedMultiPolygons({
+          type: 'FeatureCollection',
+          features: Array.isArray(data?.features) ? data.features : [],
+        }),
     )
     .catch(() => {
       if (agolBansGeoJsonUrl === url) {

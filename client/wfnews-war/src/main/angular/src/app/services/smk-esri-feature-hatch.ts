@@ -4,6 +4,7 @@ import {
   GeoJsonFeatureCollection,
 } from '@app/utils/ban-municipalities-filter';
 import { parseProhibitionCategories } from '@app/utils/prohibition-categories';
+import { repairFlattenedMultiPolygons } from '@app/utils/agol-geometry';
 
 export type HatchStyle = 'esriSFSBackwardDiagonal' | 'esriSFSForwardDiagonal';
 
@@ -134,6 +135,23 @@ function ensureHatchImage(map: any, spec: HatchSpec): void {
     return;
   }
   map.addImage(spec.patternId, createHatchImageData(spec, 2), { pixelRatio: 2 });
+}
+
+function normalizeEsriFeatureSpecGeometry(spec: any): any {
+  if (spec?.source?.type !== 'geojson' || !spec?.source?.data) {
+    return spec;
+  }
+  const repairedData = repairFlattenedMultiPolygons(spec.source.data);
+  if (repairedData === spec.source.data) {
+    return spec;
+  }
+  return {
+    ...spec,
+    source: {
+      ...spec.source,
+      data: repairedData,
+    },
+  };
 }
 
 function applyHatchToLayerSpec(spec: any, hatch: HatchSpec | null, viewerMap: any) {
@@ -310,7 +328,7 @@ export function registerEsriFeatureHatchPatterns(SMK: any): void {
 
         const hatch = getSimpleHatchSpec(cfg?.drawingInfo);
         return Promise.resolve(originalCreate.call(this, layers, zIndex)).then((spec) =>
-          applyHatchToLayerSpec(spec, hatch, viewerMap),
+          applyHatchToLayerSpec(normalizeEsriFeatureSpecGeometry(spec), hatch, viewerMap),
         );
       };
     }

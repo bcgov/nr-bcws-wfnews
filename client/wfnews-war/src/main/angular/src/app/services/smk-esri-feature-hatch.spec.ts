@@ -274,6 +274,68 @@ describe('smk-esri-feature-hatch', () => {
       hatchedSpec._smk_onAdd(map);
       expect(prevOnAdd).toHaveBeenCalledTimes(2);
     });
+
+    it('repairs flattened MultiPolygon geometries returned by originalCreate for non-shared esri-feature layers', async () => {
+      const { smk, map } = buildFakeSmk([
+        { id: 'ar_fill', type: 'fill', paint: { 'fill-color': 'rgba(78,78,78,1)', 'fill-opacity': 1 } },
+      ]);
+      smk.TYPE.Layer['esri-feature'].maplibre.create.and.callFake(() =>
+        Promise.resolve({
+          esri: true,
+          sourceId: '_smk_esri_ft_area-restrictions',
+          source: {
+            type: 'geojson',
+            data: {
+              type: 'FeatureCollection',
+              features: [
+                {
+                  type: 'Feature',
+                  properties: { NAME: 'Test Area Restriction' },
+                  geometry: {
+                    type: 'MultiPolygon',
+                    coordinates: [
+                      [
+                        [
+                          [-121.0, 50.0],
+                          [-121.0, 51.0],
+                          [-120.0, 51.0],
+                          [-120.0, 50.0],
+                          [-121.0, 50.0],
+                        ],
+                      ],
+                      [
+                        [
+                          [-120.5, 50.6],
+                          [-120.2, 50.6],
+                          [-120.2, 50.8],
+                          [-120.5, 50.8],
+                          [-120.5, 50.6],
+                        ],
+                      ],
+                    ],
+                  },
+                },
+              ],
+            },
+          },
+          layers: [
+            { id: 'ar_fill', type: 'fill', paint: { 'fill-color': 'rgba(78,78,78,1)', 'fill-opacity': 1 } },
+          ],
+        }),
+      );
+
+      registerEsriFeatureHatchPatterns(smk);
+
+      const spec = await smk.TYPE.Layer['esri-feature'].maplibre.create.call(
+        { map },
+        [{ config: { id: 'area-restrictions' } }],
+      );
+
+      const repairedGeom = spec.source.data.features[0].geometry;
+      expect(repairedGeom.type).toBe('MultiPolygon');
+      expect(repairedGeom.coordinates.length).toBe(1);
+      expect(repairedGeom.coordinates[0].length).toBe(2);
+    });
   });
 
   describe('shared bans fast path & local identify', () => {
