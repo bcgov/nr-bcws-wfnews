@@ -42,18 +42,20 @@ describe('BansFullDetailsComponent', () => {
 
     spyOn(window, 'fetch').and.callFake(async (url: RequestInfo | URL) => {
       await gate;
-      const text = String(url);
-      const features = text.includes('https://agol.example/bans/FeatureServer/0/query')
-        ? banFeatures
-        : text.includes(encodeURIComponent(MUNICIPALITIES_TYPENAME))
-        ? [
-            {
-              type: 'Feature',
-              properties: { ADMIN_AREA_NAME: 'City of Maple Ridge' },
-              geometry: { type: 'Polygon', coordinates: [MUNI_RING] },
-            },
-          ]
-        : [];
+      const parsed = new URL(String(url));
+      const features =
+        parsed.origin === 'https://agol.example' &&
+        parsed.pathname === '/bans/FeatureServer/0/query'
+          ? banFeatures
+          : parsed.searchParams.get('typename') === MUNICIPALITIES_TYPENAME
+          ? [
+              {
+                type: 'Feature',
+                properties: { ADMIN_AREA_NAME: 'City of Maple Ridge' },
+                geometry: { type: 'Polygon', coordinates: [MUNI_RING] },
+              },
+            ]
+          : [];
       return {
         ok: true,
         json: () => Promise.resolve({ features }),

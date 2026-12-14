@@ -152,24 +152,26 @@ describe('ActiveWildfireMapComponent initMap bans municipalities sync', () => {
 
   it('syncs bans-and-prohibitions-municipalities with cat1/2/3 visibility without touching abms-municipalities', async () => {
     spyOn(window, 'fetch').and.callFake((url: RequestInfo | URL) => {
-      const text = String(url);
-      const features = text.includes('https://agol.test/bans/FeatureServer/0/query')
-        ? [
-            {
-              attributes: { CATEGORY: 'Category 2' },
-              geometry: { rings: [[...BAN_RING].reverse()] },
-            },
-          ]
-        : text.includes(encodeURIComponent(MUNICIPALITIES_TYPENAME))
-        ? [
-            {
-              type: 'Feature',
-              id: 'muni-1',
-              properties: { ADMIN_AREA_NAME: 'City of Kelowna' },
-              geometry: { type: 'Polygon', coordinates: [MUNI_RING] },
-            },
-          ]
-        : [];
+      const parsed = new URL(String(url));
+      const features =
+        parsed.origin === 'https://agol.test' &&
+        parsed.pathname === '/bans/FeatureServer/0/query'
+          ? [
+              {
+                attributes: { CATEGORY: 'Category 2' },
+                geometry: { rings: [[...BAN_RING].reverse()] },
+              },
+            ]
+          : parsed.searchParams.get('typename') === MUNICIPALITIES_TYPENAME
+          ? [
+              {
+                type: 'Feature',
+                id: 'muni-1',
+                properties: { ADMIN_AREA_NAME: 'City of Kelowna' },
+                geometry: { type: 'Polygon', coordinates: [MUNI_RING] },
+              },
+            ]
+          : [];
       return Promise.resolve({
         ok: true,
         json: () => Promise.resolve({ features }),
