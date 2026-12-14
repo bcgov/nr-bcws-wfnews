@@ -2,6 +2,7 @@
 /* eslint-disable object-shorthand */
 import {
   EVACUATION_DRAWING_INFO,
+  EVACUATION_WHERE,
   FIRE_PERIMETER_DRAWING_INFO,
 } from '@app/services/map-config.service/layers/evacuation-orders-and-alerts-wms.config';
 import { AREA_RESTRICTIONS_DRAWING_INFO } from '@app/services/map-config.service/layers/area-restrictions.config';
@@ -241,6 +242,7 @@ export class IncidentHeaderPanelComponent implements AfterViewInit, OnInit {
         id: 'agol-evac-orders',
         title: 'Evacuation Orders and Alerts',
         serviceUrl: external['AGOLevacOrders'].toString(),
+        where: EVACUATION_WHERE,
         isVisible: true,
         // esri-feature takes drawingInfo; it has no style option.
         drawingInfo: EVACUATION_DRAWING_INFO,
