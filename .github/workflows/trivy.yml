@@ -1,87 +1,103 @@
-name: "Pull Request"
+name: "Trivy Scan"
 
 on:
+  push:
+    branches: ["main", "release/**"]
+  pull_request:
+    branches: ["main", "release/**"]
+  schedule:
+    - cron: "0 7 * * 1"
+  workflow_dispatch:
+    inputs:
+      IMAGE_TAG:
+        description: "Docker image tag to scan (defaults to sanitized branch name)"
+        required: false
+        type: string
   workflow_call:
-#   pull_request:
-#     # The branches below must be a subset of the branches above
-#     branches: [ "main" ]
-#     paths:
-#       - ".github/workflows/pr.yaml"
-#       - ".github/workflows/tf-plan.yaml"
-#       - "client/**"
-#       - "server/**"
-#       - "terraform/**"
-#       - "!terraform/sandbox/**"
-#       - "Dockerfile"
-#       - "!**/README.md"
+    inputs:
+      IMAGE_TAG:
+        description: "Docker image tag to scan"
+        required: true
+        type: string
 
-env:
-  REGISTRY: ghcr.io
-  TRIGGERS: ('client/' 'server/' '.github/workflows')
-  NAME: gfp
+# Set explicitly so the read-only token default (2026-11-30) changes nothing.
+permissions:
+  contents: read
+  packages: read
+  security-events: write
+
+concurrency:
+  group: trivy-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
+  # https://github.com/marketplace/actions/aqua-security-trivy
   trivy-repo:
     name: Trivy-Repo
+    if: ${{ github.event_name != 'workflow_call' }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
         uses: actions/checkout@v7
 
-      - name: Run Trivy vulnerability scanner in repo mode
+      - name: Run Trivy vulnerability, misconfig, and secret scanner
         uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1
         with:
           scan-type: "fs"
+          scanners: "vuln,misconfig,secret"
           ignore-unfixed: true
           format: "sarif"
           output: "trivy-results.sarif"
-          severity: "CRITICAL"
+          severity: "CRITICAL,HIGH"
+          skip-dirs: "terraform/.terraform"
+          skip-files: "client/wfnews-war/src/main/angular/ios/App/App/public/vendor.js,client/wfnews-war/src/main/angular/ios/App/App/public/vendor.js.map"
 
       - name: Upload Trivy scan results to GitHub Security tab
         uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: "trivy-results.sarif"
-
-  #tests-client:
-  #  name: Tests-Client
-  #  runs-on: ubuntu-latest
-  #  steps:
-  #    - name: Checkout repository
-  #      uses: actions/checkout@v2
-
-  #    - name: Tests
-  #      run: |
-  #        cd client
-  #        npm ci
-  #        npm test
-
-  # Update to trigger junit on Java server
-  #tests-server:
-  #  name: Tests-Server
-  #  runs-on: ubuntu-latest
-  #  steps:
-  #    - name: Checkout repository
-  #      uses: actions/checkout@v2
-
-  #    - name: Tests
-  #      run: |
-  #        cd server
-  #        mvn test
+          category: "trivy-repo"
 
   trivy-server:
-    name: Trivy-Server
+    name: Trivy-Server (${{ matrix.service }})
+    if: ${{ github.event_name == 'workflow_call' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        service:
+          - wfnews-api
+          - wfone-notifications-api
+          - wfone-notification-push-api
+          - wfss-pointid-api
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
 
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@465a07811f14bebb1938fbed4728c6a1ff8901fc # v2.2.0
+        with:
+          registry: ${{ vars.REGISTRY || 'ghcr.io' }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Resolve image tag
+        id: resolve_tag
+        env:
+          INPUT_TAG: ${{ inputs.IMAGE_TAG }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          TAG="${INPUT_TAG:-$REF_NAME}"
+          echo "tag=$(echo "$TAG" | sed 's/\//-/g')" >> "$GITHUB_OUTPUT"
+
       - name: Trivy Vulnerability Scan
         uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1
         with:
-          image-ref: ${{env.REGISTRY}}/${{ github.repository }}-server-${{ github.event.pull_request.number }}:pr-${{ github.event.pull_request.number }}
+          scan-type: "image"
+          image-ref: "${{ vars.REGISTRY || 'ghcr.io' }}/${{ github.repository }}-${{ matrix.service }}:${{ steps.resolve_tag.outputs.tag }}"
           ignore-unfixed: true
-          severity: CRITICAL
+          severity: "CRITICAL,HIGH"
           format: "sarif"
           output: "trivy-results.sarif"
 
@@ -89,21 +105,40 @@ jobs:
         uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: "trivy-results.sarif"
+          category: "trivy-server-${{ matrix.service }}"
 
   trivy-client:
     name: Trivy-Client
+    if: ${{ github.event_name == 'workflow_call' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
 
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@465a07811f14bebb1938fbed4728c6a1ff8901fc # v2.2.0
+        with:
+          registry: ${{ vars.REGISTRY || 'ghcr.io' }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Resolve image tag
+        id: resolve_tag
+        env:
+          INPUT_TAG: ${{ inputs.IMAGE_TAG }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          TAG="${INPUT_TAG:-$REF_NAME}"
+          echo "tag=$(echo "$TAG" | sed 's/\//-/g')" >> "$GITHUB_OUTPUT"
+
       - name: Trivy Vulnerability Scan
         uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1
         with:
-          image-ref: ${{env.REGISTRY}}/${{ github.repository }}-client-${{ github.event.pull_request.number }}:pr-${{ github.event.pull_request.number }}
+          scan-type: "image"
+          image-ref: "${{ vars.REGISTRY || 'ghcr.io' }}/${{ github.repository }}-client:${{ steps.resolve_tag.outputs.tag }}"
           ignore-unfixed: true
-          severity: CRITICAL
+          severity: "CRITICAL,HIGH"
           format: "sarif"
           output: "trivy-results.sarif"
 
@@ -111,3 +146,51 @@ jobs:
         uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: "trivy-results.sarif"
+          category: "trivy-client"
+
+  trivy-infra:
+    name: Trivy-Infra (${{ matrix.service }})
+    if: ${{ github.event_name == 'workflow_call' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        service:
+          - nginx
+          - liquibase
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@465a07811f14bebb1938fbed4728c6a1ff8901fc # v2.2.0
+        with:
+          registry: ${{ vars.REGISTRY || 'ghcr.io' }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Resolve image tag
+        id: resolve_tag
+        env:
+          INPUT_TAG: ${{ inputs.IMAGE_TAG }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          TAG="${INPUT_TAG:-$REF_NAME}"
+          echo "tag=$(echo "$TAG" | sed 's/\//-/g')" >> "$GITHUB_OUTPUT"
+
+      - name: Trivy Vulnerability Scan
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1
+        with:
+          scan-type: "image"
+          image-ref: "${{ vars.REGISTRY || 'ghcr.io' }}/${{ github.repository }}-${{ matrix.service }}:${{ steps.resolve_tag.outputs.tag }}"
+          ignore-unfixed: true
+          severity: "CRITICAL,HIGH"
+          format: "sarif"
+          output: "trivy-results.sarif"
+
+      - name: Upload Trivy results to GitHub Security tab
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: "trivy-results.sarif"
+          category: "trivy-${{ matrix.service }}"

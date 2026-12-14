@@ -33,6 +33,7 @@ permissions:
   contents: read
   packages: write
   id-token: write
+  security-events: write
 
 jobs:
   call-lambda-zip:
@@ -129,6 +130,13 @@ jobs:
     needs: [terragrunt-deploy-dev]
     with:
       ENVIRONMENT: dev
+
+  trivy-images:
+    uses: ./.github/workflows/trivy.yml
+    needs: [call-mvn-client, wfnews-api-server-build, wfone-notifications-api-server-build, wfone-notification-push-api-server-build, wfss-pointid-api-server-build, liquibase-build, nginx-build, sanitize-tag]
+    with:
+      IMAGE_TAG: ${{ needs.sanitize-tag.outputs.image-tag-sanitized }}
+    secrets: inherit
 
   # Build the Angular mobile bundle once; the iOS and Android jobs below
   # consume the same artifact instead of each running their own ng build.

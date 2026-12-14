@@ -7,31 +7,8 @@ on:
 # Set explicitly so the read-only token default (2026-11-30) changes nothing.
 permissions:
   contents: read
-  security-events: write
 
 jobs:
-  # https://github.com/marketplace/actions/aqua-security-trivy
-  trivy-repo:
-    name: Trivy-Repo
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v7
-
-      - name: Run Trivy vulnerability scanner in repo mode
-        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1
-        with:
-          scan-type: "fs"
-          ignore-unfixed: true
-          format: "sarif"
-          output: "trivy-results.sarif"
-          severity: "CRITICAL"
-
-      - name: Upload Trivy scan results to GitHub Security tab
-        uses: github/codeql-action/upload-sarif@v4
-        with:
-          sarif_file: "trivy-results.sarif"
-
   static-gates:
     name: Static config gates
     runs-on: ubuntu-latest
