@@ -1,4 +1,5 @@
 import * as turf from '@turf/turf';
+import { arcgisToGeoJSON } from '@terraformer/arcgis';
 
 export const MUNICIPALITIES_TYPENAME =
   'pub:WHSE_LEGAL_ADMIN_BOUNDARIES.ABMS_MUNICIPALITIES_SP';
@@ -229,13 +230,13 @@ function buildWfsFeatureUrl(
   return openmapsBaseUrl + (openmapsBaseUrl.includes('?') ? '&' : '?') + params;
 }
 
-export function buildAgolBansGeoJsonUrl(agolBansUrl: string): string {
+export function buildAgolBansQueryUrl(agolBansUrl: string): string {
   const baseUrl = agolBansUrl.replace(/\/+$/, '');
   const params = new URLSearchParams({
     where: '1=1',
     outFields: '*',
     outSR: '4326',
-    f: 'geojson',
+    f: 'json',
     maxAllowableOffset: String(BANS_MAX_ALLOWABLE_OFFSET),
     geometryPrecision: String(BANS_GEOMETRY_PRECISION),
     cacheHint: 'true',
@@ -244,9 +245,10 @@ export function buildAgolBansGeoJsonUrl(agolBansUrl: string): string {
 }
 
 /**
- * Fetches generalized active bans GeoJSON from AGOL FeatureServer and shares
- * one cached promise across all ban category layers and municipality filtering.
- * Returns `null` on request failure so callers retry next time.
+ * Fetches generalized active bans Esri JSON (`f=json`) from AGOL FeatureServer,
+ * converts it to GeoJSON via `@terraformer/arcgis`, and shares one cached
+ * promise across all ban category layers and municipality filtering.
+ * Returns `null` on request or AGOL error so callers retry next time.
  */
 export function fetchAgolBansFeatureCollection(
   agolBansUrl: string,
@@ -254,7 +256,7 @@ export function fetchAgolBansFeatureCollection(
   if (!agolBansUrl) {
     return Promise.resolve(null);
   }
-  const url = buildAgolBansGeoJsonUrl(agolBansUrl);
+  const url = buildAgolBansQueryUrl(agolBansUrl);
   if (agolBansGeoJsonUrl !== url) {
     agolBansGeoJsonUrl = url;
     agolBansGeoJsonPromise = null;
@@ -262,12 +264,20 @@ export function fetchAgolBansFeatureCollection(
 
   agolBansGeoJsonPromise ??= fetch(url)
     .then((resp) => (resp.ok ? resp.json() : Promise.reject(resp.status)))
-    .then(
-      (data): GeoJsonFeatureCollection => ({
+    .then((data): GeoJsonFeatureCollection => {
+      if (data?.error) {
+        throw new Error(data.error.message || 'AGOL query error');
+      }
+      const rawFeatures = Array.isArray(data?.features) ? data.features : [];
+      if (!rawFeatures.length) {
+        return { type: 'FeatureCollection', features: [] };
+      }
+      const converted = arcgisToGeoJSON({ features: rawFeatures } as any) as any;
+      return {
         type: 'FeatureCollection',
-        features: Array.isArray(data?.features) ? data.features : [],
-      }),
-    )
+        features: Array.isArray(converted?.features) ? converted.features : [],
+      };
+    })
     .catch(() => {
       if (agolBansGeoJsonUrl === url) {
         agolBansGeoJsonUrl = null;

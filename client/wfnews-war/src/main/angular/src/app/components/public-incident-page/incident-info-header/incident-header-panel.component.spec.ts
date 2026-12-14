@@ -82,8 +82,8 @@ describe('IncidentHeaderPanelComponent banLayers', () => {
       { isCat1: true, isCat2: true, isCat3: false },
       [
         {
-          properties: { CATEGORY: 'Category 2' },
-          geometry: { type: 'Polygon', coordinates: [BAN_RING] },
+          attributes: { CATEGORY: 'Category 2' },
+          geometry: { rings: [[...BAN_RING].reverse()] },
         },
       ],
       { deferFetch: true },

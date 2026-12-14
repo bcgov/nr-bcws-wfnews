@@ -318,14 +318,12 @@ describe('smk-esri-feature-hatch', () => {
               type: 'FeatureCollection',
               features: [
                 {
-                  type: 'Feature',
-                  properties: { PROT_BAP_SYSID: 1, CATEGORY: 'Category 1,2' },
-                  geometry: { type: 'Polygon', coordinates: [KELOWNA_RING] },
+                  attributes: { PROT_BAP_SYSID: 1, CATEGORY: 'Category 1,2' },
+                  geometry: { rings: [[...KELOWNA_RING].reverse()] },
                 },
                 {
-                  type: 'Feature',
-                  properties: { PROT_BAP_SYSID: 2, CATEGORY: 'Category 3' },
-                  geometry: { type: 'Polygon', coordinates: [KAMLOOPS_RING] },
+                  attributes: { PROT_BAP_SYSID: 2, CATEGORY: 'Category 3' },
+                  geometry: { rings: [[...KAMLOOPS_RING].reverse()] },
                 },
               ],
             }),
@@ -369,6 +367,7 @@ describe('smk-esri-feature-hatch', () => {
       expect(originalCreate).not.toHaveBeenCalled();
       expect(fetchSpy).toHaveBeenCalledTimes(1);
       const reqUrl = new URL(String(fetchSpy.calls.mostRecent().args[0]));
+      expect(reqUrl.searchParams.get('f')).toBe('json');
       expect(reqUrl.searchParams.get('maxAllowableOffset')).toBe(String(BANS_MAX_ALLOWABLE_OFFSET));
       expect(reqUrl.searchParams.get('geometryPrecision')).toBe(String(BANS_GEOMETRY_PRECISION));
       expect(reqUrl.searchParams.get('cacheHint')).toBe('true');

@@ -156,8 +156,8 @@ describe('ActiveWildfireMapComponent initMap bans municipalities sync', () => {
       const features = text.includes('https://agol.test/bans/FeatureServer/0/query')
         ? [
             {
-              properties: { CATEGORY: 'Category 2' },
-              geometry: { type: 'Polygon', coordinates: [BAN_RING] },
+              attributes: { CATEGORY: 'Category 2' },
+              geometry: { rings: [[...BAN_RING].reverse()] },
             },
           ]
         : text.includes(encodeURIComponent(MUNICIPALITIES_TYPENAME))

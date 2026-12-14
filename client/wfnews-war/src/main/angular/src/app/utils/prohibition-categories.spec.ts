@@ -276,12 +276,12 @@ describe('prohibition-categories', () => {
     it('filters municipalities on device via getBanMunicipalitiesFeatureCollection and returns null when none match', async () => {
       mockBanAndMuniFetch([
         {
-          properties: { CATEGORY: 'Category 1' },
-          geometry: { type: 'Polygon', coordinates: [KELOWNA_RING] },
+          attributes: { CATEGORY: 'Category 1' },
+          geometry: { rings: [[...KELOWNA_RING].reverse()] },
         },
         {
-          properties: { CATEGORY: 'Category 4' },
-          geometry: { type: 'Polygon', coordinates: [KAMLOOPS_RING] },
+          attributes: { CATEGORY: 'Category 4' },
+          geometry: { rings: [[...KAMLOOPS_RING].reverse()] },
         },
       ]);
 
@@ -331,8 +331,8 @@ describe('prohibition-categories', () => {
     it('syncs vector data and visibility on the main map when ban categories toggle', async () => {
       const fetchSpy = mockBanAndMuniFetch([
         {
-          properties: { CATEGORY: 'Category 2' },
-          geometry: { type: 'Polygon', coordinates: [KELOWNA_RING] },
+          attributes: { CATEGORY: 'Category 2' },
+          geometry: { rings: [[...KELOWNA_RING].reverse()] },
         },
       ]);
 
@@ -411,8 +411,8 @@ describe('prohibition-categories', () => {
     it('coalesces synchronous visibility events into one sync and memoizes filtered municipality results across toggles', async () => {
       const fetchSpy = mockBanAndMuniFetch([
         {
-          properties: { CATEGORY: 'Category 1,2,3' },
-          geometry: { type: 'Polygon', coordinates: [KELOWNA_RING] },
+          attributes: { CATEGORY: 'Category 1,2,3' },
+          geometry: { rings: [[...KELOWNA_RING].reverse()] },
         },
       ]);
 

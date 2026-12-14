@@ -83,8 +83,8 @@ describe('BansWidget', () => {
     const { widget, getPreviewMapConfig, releaseFetch } = setupWidget(
       [
         {
-          properties: { CATEGORY: 'Category 1' },
-          geometry: { type: 'Polygon', coordinates: [BAN_RING] },
+          attributes: { CATEGORY: 'Category 1' },
+          geometry: { rings: [[...BAN_RING].reverse()] },
         },
       ],
       { deferFetch: true },

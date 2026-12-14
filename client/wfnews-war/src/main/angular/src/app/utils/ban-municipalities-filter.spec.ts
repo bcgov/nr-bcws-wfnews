@@ -1,3 +1,4 @@
+import * as turf from '@turf/turf';
 import {
   BANS_GEOMETRY_PRECISION,
   BANS_MAX_ALLOWABLE_OFFSET,
@@ -171,12 +172,12 @@ describe('ban-municipalities-filter', () => {
             Promise.resolve({
               features: [
                 {
-                  properties: { CATEGORY: 'Category 1,2' },
-                  geometry: { type: 'Polygon', coordinates: [KELOWNA_BAN_RING] },
+                  attributes: { CATEGORY: 'Category 1,2' },
+                  geometry: { rings: [[...KELOWNA_BAN_RING].reverse()] },
                 },
                 {
-                  properties: { CATEGORY: 'Category 4' },
-                  geometry: { type: 'Point', coordinates: [-120, 50] },
+                  attributes: { CATEGORY: 'Category 4' },
+                  geometry: { x: -120, y: 50 },
                 },
               ],
             }),
@@ -196,7 +197,7 @@ describe('ban-municipalities-filter', () => {
       expect(parsed.searchParams.get('where')).toBe('1=1');
       expect(parsed.searchParams.get('outFields')).toBe('*');
       expect(parsed.searchParams.get('outSR')).toBe('4326');
-      expect(parsed.searchParams.get('f')).toBe('geojson');
+      expect(parsed.searchParams.get('f')).toBe('json');
       expect(parsed.searchParams.get('maxAllowableOffset')).toBe(
         String(BANS_MAX_ALLOWABLE_OFFSET),
       );
@@ -218,9 +219,8 @@ describe('ban-municipalities-filter', () => {
               type: 'FeatureCollection',
               features: [
                 {
-                  type: 'Feature',
-                  properties: { CATEGORY: 'Category 2,3' },
-                  geometry: { type: 'Polygon', coordinates: [KELOWNA_BAN_RING] },
+                  attributes: { CATEGORY: 'Category 2,3' },
+                  geometry: { rings: [[...KELOWNA_BAN_RING].reverse()] },
                 },
               ],
             }),
@@ -241,6 +241,89 @@ describe('ban-municipalities-filter', () => {
       clearBanMunicipalitiesCache();
       await fetchAgolBansFeatureCollection(url);
       expect(fetchSpy).toHaveBeenCalledTimes(2);
+    });
+
+    it('returns AGOL features formatted with Esri JSON and converts nested hole + island rings via @terraformer/arcgis', async () => {
+      const cwOuter = [
+        [-121.0, 50.0],
+        [-121.0, 51.0],
+        [-120.0, 51.0],
+        [-120.0, 50.0],
+        [-121.0, 50.0],
+      ];
+      const ccwHole = [
+        [-120.8, 50.2],
+        [-120.2, 50.2],
+        [-120.2, 50.8],
+        [-120.8, 50.8],
+        [-120.8, 50.2],
+      ];
+      const cwIsland = [
+        [-120.6, 50.4],
+        [-120.6, 50.6],
+        [-120.4, 50.6],
+        [-120.4, 50.4],
+        [-120.6, 50.4],
+      ];
+
+      spyOn(window, 'fetch').and.callFake(() =>
+        Promise.resolve({
+          ok: true,
+          json: () =>
+            Promise.resolve({
+              features: [
+                {
+                  attributes: { OBJECTID: 1, CATEGORY: 'Category 2,3' },
+                  geometry: { rings: [cwOuter, ccwHole, cwIsland] },
+                },
+              ],
+            }),
+        }) as any,
+      );
+
+      const fc = await fetchAgolBansFeatureCollection('https://services6.test/Bans/FeatureServer/0');
+      expect(fc.features.length).toBe(1);
+      const feat = fc.features[0];
+      expect(feat.properties.OBJECTID).toBe(1);
+      expect(feat.geometry.type).toBe('MultiPolygon');
+      expect(feat.geometry.coordinates.length).toBe(2);
+      expect(feat.geometry.coordinates[0].length).toBe(2);
+      expect(feat.geometry.coordinates[1].length).toBe(1);
+
+      expect(turf.booleanPointInPolygon([-120.9, 50.1], feat)).toBe(true);
+      expect(turf.booleanPointInPolygon([-120.7, 50.3], feat)).toBe(false);
+      expect(turf.booleanPointInPolygon([-120.5, 50.5], feat)).toBe(true);
+    });
+
+    it('returns null and does not cache when AGOL returns an HTTP 200 error payload', async () => {
+      let calls = 0;
+      spyOn(window, 'fetch').and.callFake(() => {
+        calls += 1;
+        if (calls === 1) {
+          return Promise.resolve({
+            ok: true,
+            json: () => Promise.resolve({ error: { code: 400, message: 'Bad request' } }),
+          }) as any;
+        }
+        return Promise.resolve({
+          ok: true,
+          json: () =>
+            Promise.resolve({
+              features: [
+                {
+                  attributes: { OBJECTID: 2, CATEGORY: 'Category 1' },
+                  geometry: { rings: [[...KELOWNA_BAN_RING].reverse()] },
+                },
+              ],
+            }),
+        }) as any;
+      });
+
+      const url = 'https://services6.test/Bans/FeatureServer/0';
+      expect(await fetchAgolBansFeatureCollection(url)).toBeNull();
+      const retried = await fetchAgolBansFeatureCollection(url);
+      expect(retried?.features.length).toBe(1);
+      expect(calls).toBe(2);
     });
 
     it('fetches municipality polygons, caches the promise, and retries after failure', async () => {

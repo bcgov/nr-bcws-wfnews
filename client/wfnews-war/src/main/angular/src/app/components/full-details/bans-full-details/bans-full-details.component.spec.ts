@@ -107,8 +107,8 @@ describe('BansFullDetailsComponent', () => {
         'Category 1,3',
         [
           {
-            properties: { CATEGORY: 'Category 1' },
-            geometry: { type: 'Polygon', coordinates: [BAN_RING] },
+            attributes: { CATEGORY: 'Category 1' },
+            geometry: { rings: [[...BAN_RING].reverse()] },
           },
         ],
         { deferFetch: true },
