@@ -1,5 +1,6 @@
 import {
   EVACUATION_DRAWING_INFO,
+  EVACUATION_WHERE,
   FIRE_PERIMETER_DRAWING_INFO,
 } from '@app/services/map-config.service/layers/evacuation-orders-and-alerts-wms.config';
 import { ChangeDetectorRef, Component, Input, OnInit } from '@angular/core';
@@ -112,6 +113,7 @@ export class EvacAlertFullDetailsComponent implements OnInit {
           id: 'agol-evac-orders',
           title: 'Evacuation Orders and Alerts',
           serviceUrl: external['AGOLevacOrders'].toString(),
+          where: EVACUATION_WHERE,
           isVisible: true,
           // esri-feature takes drawingInfo; it has no style option.
           drawingInfo: EVACUATION_DRAWING_INFO,
