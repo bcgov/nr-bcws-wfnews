@@ -1,4 +1,9 @@
 import { of } from 'rxjs';
+import {
+  EVACUATION_DRAWING_INFO,
+  EVACUATION_WHERE,
+  FIRE_PERIMETER_DRAWING_INFO,
+} from '@app/services/map-config.service/layers/evacuation-orders-and-alerts-wms.config';
 import { MUNICIPALITIES_TYPENAME } from '@app/utils/ban-municipalities-filter';
 import {
   BANS_CAT1_DRAWING_INFO,
@@ -151,5 +156,105 @@ describe('IncidentHeaderPanelComponent banLayers', () => {
 
     expect(layers).toEqual([]);
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe('IncidentHeaderPanelComponent incidentLayers', () => {
+  function createComponent(overrides: Record<string, any> = {}) {
+    const getPreviewMapConfig = jasmine
+      .createSpy('getPreviewMapConfig')
+      .and.callFake((opt: any) => Promise.resolve(opt));
+
+    const component: any = Object.create(IncidentHeaderPanelComponent.prototype);
+    Object.assign(component, {
+      params: { id: 'evac-1', eventNumber: 'EV-1' },
+      isMobileView: () => false,
+      cdr: { detectChanges: () => {} },
+      agolService: {
+        getEvacOrdersById: () => of({ features: [] }),
+      },
+      appConfigService: {
+        getConfig: () => ({
+          mapServices: { openmapsBaseUrl: 'https://openmaps.example/wms' },
+          externalAppConfig: {
+            AGOLperimetres: 'https://agol.example/perimeters/FeatureServer/0',
+            AGOLevacOrders: 'https://agol.example/evac/FeatureServer/0',
+          },
+        }),
+      },
+      mapConfigService: { getPreviewMapConfig },
+      ...overrides,
+    });
+    return { component, getPreviewMapConfig };
+  }
+
+  it('excludes non-fire and All Clear records from agol-evac-orders in incidentLayers', () => {
+    const { component } = createComponent();
+    const layers = component.incidentLayers({
+      AGOLperimetres: 'https://agol.example/perimeters/FeatureServer/0',
+      AGOLevacOrders: 'https://agol.example/evac/FeatureServer/0',
+    });
+
+    expect(layers).toEqual([
+      {
+        type: 'esri-feature',
+        id: 'agol-perimeters',
+        title: 'Fire perimeters',
+        serviceUrl: 'https://agol.example/perimeters/FeatureServer/0',
+        isVisible: true,
+        drawingInfo: FIRE_PERIMETER_DRAWING_INFO,
+      },
+      {
+        type: 'esri-feature',
+        id: 'agol-evac-orders',
+        title: 'Evacuation Orders and Alerts',
+        serviceUrl: 'https://agol.example/evac/FeatureServer/0',
+        where: EVACUATION_WHERE,
+        isVisible: true,
+        drawingInfo: EVACUATION_DRAWING_INFO,
+      },
+    ]);
+  });
+
+  it('passes filtered agol-evac-orders layer when initializing map for an incident', async () => {
+    const { component, getPreviewMapConfig } = createComponent({
+      incident: { latitude: 49.5, longitude: -123.5 },
+    });
+
+    await component.initializeMap();
+
+    const { layers } = getPreviewMapConfig.calls.mostRecent().args[0];
+    const evacLayer = layers.find((l: any) => l.id === 'agol-evac-orders');
+    expect(evacLayer).toEqual(
+      jasmine.objectContaining({
+        type: 'esri-feature',
+        id: 'agol-evac-orders',
+        serviceUrl: 'https://agol.example/evac/FeatureServer/0',
+        where: EVACUATION_WHERE,
+        isVisible: true,
+        drawingInfo: EVACUATION_DRAWING_INFO,
+      }),
+    );
+  });
+
+  it('passes filtered agol-evac-orders layer when initializing map for an evacuation', async () => {
+    const { component, getPreviewMapConfig } = createComponent({
+      evac: { centroid: { y: 49.5, x: -123.5 } },
+    });
+
+    await component.initializeMap();
+
+    const { layers } = getPreviewMapConfig.calls.mostRecent().args[0];
+    const evacLayer = layers.find((l: any) => l.id === 'agol-evac-orders');
+    expect(evacLayer).toEqual(
+      jasmine.objectContaining({
+        type: 'esri-feature',
+        id: 'agol-evac-orders',
+        serviceUrl: 'https://agol.example/evac/FeatureServer/0',
+        where: EVACUATION_WHERE,
+        isVisible: true,
+        drawingInfo: EVACUATION_DRAWING_INFO,
+      }),
+    );
   });
 });
