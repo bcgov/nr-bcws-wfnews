@@ -2,6 +2,7 @@ import { HttpClient, HttpHeaders } from '@angular/common/http';
 import { Injectable } from '@angular/core';
 import { AppConfigService } from '@wf1/core-ui';
 import { getCurrentCondition } from '@app/utils';
+import { ServerDataCache } from '@app/utils/server-data-cache';
 import { WeatherStationConditions, WeatherStationResult } from './interfaces';
 
 export {
@@ -15,7 +16,7 @@ const MAX_CACHE_AGE = 60 * 1000; //ms
 @Injectable({ providedIn: 'root' })
 export class PointIdService {
   baseAPIUrl;
-  cache = {};
+  private readonly cache = new ServerDataCache<any>({ maxAgeMs: MAX_CACHE_AGE });
 
   constructor(
     private http: HttpClient,
@@ -24,34 +25,16 @@ export class PointIdService {
     this.baseAPIUrl = this.appConfigService.getConfig().rest.pointId;
   }
 
-  fetch(url: string) {
-    const self = this;
-
-    const now = Date.now();
-
-    if (this.cache[url] && now - this.cache[url].ts < MAX_CACHE_AGE) {
-      return this.cache[url].result;
-    }
-
-    Object.keys(this.cache).forEach(function(url) {
-      if (now - self.cache[url].ts < MAX_CACHE_AGE) {
-        return;
-      }
-      delete self.cache[url];
-    });
-
-    this.cache[url] = {
-      ts: now,
-      result: this.http
+  fetch(url: string): Promise<any> {
+    return this.cache.get(url, () =>
+      this.http
         .get(url, {
           headers: new HttpHeaders({
             // 'x-api-key': this.apiKey
           }),
         })
         .toPromise(),
-    };
-
-    return this.cache[url].result;
+    );
   }
 
   fetchWeatherStation(

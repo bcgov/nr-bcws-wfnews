@@ -1,3 +1,4 @@
+import { ServerDataCache } from '@app/utils/server-data-cache';
 import { direction, distance, fetchJsonP, LonLat } from './util';
 
 const EPSILON = 0.01;
@@ -194,22 +195,19 @@ export class PlaceData {
 
 //---------------------------------------------------------------
 
-const fetchCache: { [url: string]: Promise<any> } = {};
+// These files come with the app, so they change only with a new version.
+const fetchCache = new ServerDataCache<any>({ maxAgeMs: Infinity, keepOnResume: true });
 
 function fetchData(url: string): Promise<any> {
-  if (fetchCache[url]) {
-    return fetchCache[url];
-  }
-
-  return (fetchCache[url] = fetch(url, { credentials: 'same-origin' }).then(
-    function(res) {
+  return fetchCache.get(url, () =>
+    fetch(url, { credentials: 'same-origin' }).then(function(res) {
       if (res.ok) {
         return res.json();
       }
 
       throw new Error(`fetching ${url}: ${res.statusText}`);
-    },
-  ));
+    }),
+  );
 }
 
 function searchPlaces(data: PlaceData) {

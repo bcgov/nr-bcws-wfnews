@@ -10,6 +10,7 @@ import {
   MunicipalityFeature,
   selectBanMunicipalities,
 } from './ban-municipalities-filter';
+import { clearServerDataCaches } from './server-data-cache';
 
 const KELOWNA_BAN_RING = [
   [-119.6, 49.8],
@@ -241,6 +242,24 @@ describe('ban-municipalities-filter', () => {
       clearBanMunicipalitiesCache();
       await fetchAgolBansFeatureCollection(url);
       expect(fetchSpy).toHaveBeenCalledTimes(2);
+    });
+
+    it('clears the bans on resume and keeps the municipal boundaries', async () => {
+      const fetchSpy = spyOn(window, 'fetch').and.callFake(() =>
+        Promise.resolve({ ok: true, json: () => Promise.resolve({ features: [] }) }) as any,
+      );
+      const bansUrl = 'https://services6.test/Bans/FeatureServer/0/';
+      const fetched = (part: string) =>
+        fetchSpy.calls.allArgs().filter(([u]) => String(u).includes(part)).length;
+
+      await fetchAgolBansFeatureCollection(bansUrl);
+      await fetchMunicipalityFeatures('https://openmaps.test/wms');
+      clearServerDataCaches();
+      await fetchAgolBansFeatureCollection(bansUrl);
+      await fetchMunicipalityFeatures('https://openmaps.test/wms');
+
+      expect(fetched('/FeatureServer/0/query')).toBe(2);
+      expect(fetched('openmaps.test')).toBe(1);
     });
 
     it('returns AGOL features formatted with Esri JSON and converts nested hole + island rings via @terraformer/arcgis', async () => {

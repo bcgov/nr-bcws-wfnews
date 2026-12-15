@@ -7,11 +7,12 @@ import {
   MunicipalityFeature,
   selectBanMunicipalities,
 } from './ban-municipalities-filter';
+import { ServerDataCache } from './server-data-cache';
 
-const filteredMunicipalitiesCache = new Map<
-  string,
-  Promise<{ type: 'FeatureCollection'; features: MunicipalityFeature[] } | null>
->();
+const filteredMunicipalitiesCache = new ServerDataCache<{
+  type: 'FeatureCollection';
+  features: MunicipalityFeature[];
+} | null>({ onError: () => null });
 
 export function clearBanMunicipalitiesCache(): void {
   filteredMunicipalitiesCache.clear();
@@ -188,19 +189,14 @@ export function getBanMunicipalitiesFeatureCollection(
   }
 
   const cacheKey = `${openmapsBaseUrl}|${agolBansUrl}|${Boolean(categories.isCat1)}:${Boolean(categories.isCat2)}:${Boolean(categories.isCat3)}`;
-  const cached = filteredMunicipalitiesCache.get(cacheKey);
-  if (cached) {
-    return cached;
-  }
-
-  const promise = Promise.all([
-    fetchActiveBanFeatures(agolBansUrl),
-    fetchMunicipalityFeatures(openmapsBaseUrl),
-  ])
-    .then(([bans, municipalities]) => {
+  return filteredMunicipalitiesCache.get(cacheKey, () =>
+    Promise.all([
+      fetchActiveBanFeatures(agolBansUrl),
+      fetchMunicipalityFeatures(openmapsBaseUrl),
+    ]).then(([bans, municipalities]) => {
       if (!bans || !municipalities) {
-        filteredMunicipalitiesCache.delete(cacheKey);
-        return null;
+        // A failed load must not be kept.
+        throw new Error('ban or municipality data failed to load');
       }
       if (!bans.length || !municipalities.length) {
         return null;
@@ -222,14 +218,8 @@ export function getBanMunicipalitiesFeatureCollection(
 
       const features = selectBanMunicipalities(municipalities, geometries);
       return features.length ? { type: 'FeatureCollection' as const, features } : null;
-    })
-    .catch(() => {
-      filteredMunicipalitiesCache.delete(cacheKey);
-      return null;
-    });
-
-  filteredMunicipalitiesCache.set(cacheKey, promise);
-  return promise;
+    }),
+  );
 }
 
 /**

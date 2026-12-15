@@ -57,6 +57,14 @@ export default tseslint.config(
       "no-underscore-dangle": "off",
       "valid-typeof": "error",
       "jsdoc/newline-after-description": "off",
+      // A hand-made cache of fetched data never expires and survives resume.
+      "no-restricted-syntax": [
+        "error",
+        {
+          "selector": "AssignmentExpression:matches([operator='??='], [operator='||='], [left.computed=true]) CallExpression[callee.name='fetch']",
+          "message": "Keep server data in a ServerDataCache (src/app/utils/server-data-cache.ts), so it expires and is cleared on resume."
+        }
+      ],
     },
   },
 

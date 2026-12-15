@@ -1,5 +1,6 @@
 import * as turf from '@turf/turf';
 import { arcgisToGeoJSON } from '@terraformer/arcgis';
+import { ServerDataCache } from './server-data-cache';
 
 export const MUNICIPALITIES_TYPENAME =
   'pub:WHSE_LEGAL_ADMIN_BOUNDARIES.ABMS_MUNICIPALITIES_SP';
@@ -203,14 +204,19 @@ export interface GeoJsonFeatureCollection {
   features: any[];
 }
 
-let agolBansGeoJsonUrl: string | null = null;
-let agolBansGeoJsonPromise: Promise<GeoJsonFeatureCollection | null> | null = null;
-let municipalitiesPromise: Promise<MunicipalityFeature[] | null> | null = null;
+const agolBans = new ServerDataCache<GeoJsonFeatureCollection | null>({
+  onError: () => null,
+});
+// Boundaries rarely change, so only a restart or a page refresh loads them again.
+const municipalities = new ServerDataCache<MunicipalityFeature[] | null>({
+  maxAgeMs: Infinity,
+  keepOnResume: true,
+  onError: () => null,
+});
 
 export function clearBanMunicipalitiesCache(): void {
-  agolBansGeoJsonUrl = null;
-  agolBansGeoJsonPromise = null;
-  municipalitiesPromise = null;
+  agolBans.clear();
+  municipalities.clear();
 }
 
 function buildWfsFeatureUrl(
@@ -257,36 +263,24 @@ export function fetchAgolBansFeatureCollection(
     return Promise.resolve(null);
   }
   const url = buildAgolBansQueryUrl(agolBansUrl);
-  if (agolBansGeoJsonUrl !== url) {
-    agolBansGeoJsonUrl = url;
-    agolBansGeoJsonPromise = null;
-  }
-
-  agolBansGeoJsonPromise ??= fetch(url)
-    .then((resp) => (resp.ok ? resp.json() : Promise.reject(resp.status)))
-    .then((data): GeoJsonFeatureCollection => {
-      if (data?.error) {
-        throw new Error(data.error.message || 'AGOL query error');
-      }
-      const rawFeatures = Array.isArray(data?.features) ? data.features : [];
-      if (!rawFeatures.length) {
-        return { type: 'FeatureCollection', features: [] };
-      }
-      const converted = arcgisToGeoJSON({ features: rawFeatures } as any) as any;
-      return {
-        type: 'FeatureCollection',
-        features: Array.isArray(converted?.features) ? converted.features : [],
-      };
-    })
-    .catch(() => {
-      if (agolBansGeoJsonUrl === url) {
-        agolBansGeoJsonUrl = null;
-        agolBansGeoJsonPromise = null;
-      }
-      return null;
-    });
-
-  return agolBansGeoJsonPromise;
+  return agolBans.get(url, () =>
+    fetch(url)
+      .then((resp) => (resp.ok ? resp.json() : Promise.reject(resp.status)))
+      .then((data): GeoJsonFeatureCollection => {
+        if (data?.error) {
+          throw new Error(data.error.message || 'AGOL query error');
+        }
+        const rawFeatures = Array.isArray(data?.features) ? data.features : [];
+        if (!rawFeatures.length) {
+          return { type: 'FeatureCollection', features: [] };
+        }
+        const converted = arcgisToGeoJSON({ features: rawFeatures } as any) as any;
+        return {
+          type: 'FeatureCollection',
+          features: Array.isArray(converted?.features) ? converted.features : [],
+        };
+      }),
+  );
 }
 
 /**
@@ -325,24 +319,20 @@ export function fetchMunicipalityFeatures(
     'ADMIN_AREA_NAME,SHAPE',
   );
 
-  municipalitiesPromise ??= fetch(url)
-    .then((resp) => (resp.ok ? resp.json() : Promise.reject(resp.status)))
-    .then((data) =>
-      (data?.features || [])
-        .map(
-          (feature: any): MunicipalityFeature => ({
-            type: 'Feature',
-            ...(feature?.id !== undefined ? { id: feature.id } : {}),
-            properties: feature?.properties || {},
-            geometry: feature?.geometry,
-          }),
-        )
-        .filter((muni: MunicipalityFeature) => isPolygonGeometry(muni.geometry)),
-    )
-    .catch(() => {
-      municipalitiesPromise = null;
-      return null;
-    });
-
-  return municipalitiesPromise;
+  return municipalities.get(url, () =>
+    fetch(url)
+      .then((resp) => (resp.ok ? resp.json() : Promise.reject(resp.status)))
+      .then((data) =>
+        (data?.features || [])
+          .map(
+            (feature: any): MunicipalityFeature => ({
+              type: 'Feature',
+              ...(feature?.id !== undefined ? { id: feature.id } : {}),
+              properties: feature?.properties || {},
+              geometry: feature?.geometry,
+            }),
+          )
+          .filter((muni: MunicipalityFeature) => isPolygonGeometry(muni.geometry)),
+      ),
+  );
 }
