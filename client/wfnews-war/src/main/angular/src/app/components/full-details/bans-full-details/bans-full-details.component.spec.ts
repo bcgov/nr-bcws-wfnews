@@ -1,9 +1,11 @@
 import { of } from 'rxjs';
+import { MUNICIPALITIES_TYPENAME } from '@app/utils/ban-municipalities-filter';
 import {
-  ACTIVE_BANS_TYPENAME,
-  MUNICIPALITIES_TYPENAME,
-} from '@app/utils/ban-municipalities-filter';
-import { clearBanMunicipalitiesCache } from '@app/utils/prohibition-categories';
+  BANS_CAT1_DRAWING_INFO,
+  BANS_CAT3_DRAWING_INFO,
+  clearBanMunicipalitiesCache,
+  prohibitionCategorySqlFilter,
+} from '@app/utils/prohibition-categories';
 import { BansFullDetailsComponent } from './bans-full-details.component';
 
 const BAN_RING = [
@@ -40,18 +42,20 @@ describe('BansFullDetailsComponent', () => {
 
     spyOn(window, 'fetch').and.callFake(async (url: RequestInfo | URL) => {
       await gate;
-      const text = String(url);
-      const features = text.includes(encodeURIComponent(ACTIVE_BANS_TYPENAME))
-        ? banFeatures
-        : text.includes(encodeURIComponent(MUNICIPALITIES_TYPENAME))
-        ? [
-            {
-              type: 'Feature',
-              properties: { ADMIN_AREA_NAME: 'City of Maple Ridge' },
-              geometry: { type: 'Polygon', coordinates: [MUNI_RING] },
-            },
-          ]
-        : [];
+      const parsed = new URL(String(url));
+      const features =
+        parsed.origin === 'https://agol.example' &&
+        parsed.pathname === '/bans/FeatureServer/0/query'
+          ? banFeatures
+          : parsed.searchParams.get('typename') === MUNICIPALITIES_TYPENAME
+          ? [
+              {
+                type: 'Feature',
+                properties: { ADMIN_AREA_NAME: 'City of Maple Ridge' },
+                geometry: { type: 'Polygon', coordinates: [MUNI_RING] },
+              },
+            ]
+          : [];
       return {
         ok: true,
         json: () => Promise.resolve({ features }),
@@ -60,9 +64,6 @@ describe('BansFullDetailsComponent', () => {
     const getPreviewMapConfig = jasmine
       .createSpy('getPreviewMapConfig')
       .and.callFake((opt: any) => Promise.resolve(opt));
-    const httpGet = jasmine
-      .createSpy('get')
-      .and.callFake((url: string) => of(`<sld source="${url}" />`));
     const load = jasmine.createSpy('load');
 
     const component: any = Object.create(BansFullDetailsComponent.prototype);
@@ -72,9 +73,11 @@ describe('BansFullDetailsComponent', () => {
       appConfigService: {
         getConfig: () => ({
           mapServices: { openmapsBaseUrl: 'https://openmaps.example/wms' },
+          externalAppConfig: {
+            AGOLBansAndProhibitions: 'https://agol.example/bans/FeatureServer/0/',
+          },
         }),
       },
-      httpClient: { get: httpGet },
       eventFeatureService: {
         getBan: () =>
           Promise.resolve({
@@ -97,17 +100,17 @@ describe('BansFullDetailsComponent', () => {
       },
       cdr: { detectChanges: () => {} },
     });
-    return { component, getPreviewMapConfig, httpGet, load, releaseFetch };
+    return { component, getPreviewMapConfig, load, releaseFetch };
   }
 
-  it('configures an empty vector layer without waiting for WFS and loads municipalities after smk$ emits', async () => {
-    const { component, getPreviewMapConfig, httpGet, load, releaseFetch } =
+  it('configures AGOL esri-feature layers and empty vector layer without waiting for fetch and loads municipalities after smk$ emits', async () => {
+    const { component, getPreviewMapConfig, load, releaseFetch } =
       createComponent(
         'Category 1,3',
         [
           {
-            properties: { CATEGORY: 'Category 1' },
-            geometry: { type: 'Polygon', coordinates: [BAN_RING] },
+            attributes: { CATEGORY: 'Category 1' },
+            geometry: { rings: [[...BAN_RING].reverse()] },
           },
         ],
         { deferFetch: true },
@@ -115,10 +118,6 @@ describe('BansFullDetailsComponent', () => {
 
     await component.initMap();
 
-    expect(httpGet).not.toHaveBeenCalledWith(
-      jasmine.stringMatching(/bans-and-prohibitions-municipalities\.sld/),
-      jasmine.anything(),
-    );
     const { layers } = getPreviewMapConfig.calls.mostRecent().args[0];
     expect(layers.map((l: any) => l.id)).toEqual([
       'bans-and-prohibitions-municipalities',
@@ -127,6 +126,20 @@ describe('BansFullDetailsComponent', () => {
     ]);
     expect(layers[0].type).toBe('vector');
     expect(layers[0].data).toEqual({ type: 'FeatureCollection', features: [] });
+    expect(layers[1]).toEqual(jasmine.objectContaining({
+      type: 'esri-feature',
+      id: 'bans-cat3',
+      serviceUrl: 'https://agol.example/bans/FeatureServer/0',
+      where: prohibitionCategorySqlFilter(3),
+      drawingInfo: BANS_CAT3_DRAWING_INFO,
+    }));
+    expect(layers[2]).toEqual(jasmine.objectContaining({
+      type: 'esri-feature',
+      id: 'bans-cat1',
+      serviceUrl: 'https://agol.example/bans/FeatureServer/0',
+      where: prohibitionCategorySqlFilter(1),
+      drawingInfo: BANS_CAT1_DRAWING_INFO,
+    }));
     expect(load).not.toHaveBeenCalled();
 
     releaseFetch();

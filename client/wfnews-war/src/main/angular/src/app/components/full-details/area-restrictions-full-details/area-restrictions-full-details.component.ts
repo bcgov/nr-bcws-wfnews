@@ -15,6 +15,7 @@ import {
 } from '@app/utils';
 import { FullDetailsMapService } from '@app/services/full-details-map.service';
 import { MapConfigService } from '@app/services/map-config.service';
+import { AREA_RESTRICTIONS_DRAWING_INFO } from '@app/services/map-config.service/layers/area-restrictions.config';
 import { boundsToExtent, drawNearbyIncidents, extentToParam } from '@app/utils/preview-map';
 import { filter, take } from 'rxjs/operators';
 import { AppConfigService } from '@wf1/core-ui';
@@ -95,20 +96,21 @@ export class AreaRestrictionsFullDetailsComponent implements OnInit {
   }
 
   async createMap(location: number[], bounds?: any) {
-    const databcUrl = this.appConfigService
-      .getConfig()['mapServices']['openmapsBaseUrl'].toString();
+    const agolAreaRestrictionsUrl = this.appConfigService
+      .getConfig()['externalAppConfig']['AGOLareaRestrictions']
+      .toString()
+      .replace(/\/+$/, '');
 
     this.extent = boundsToExtent(bounds);
     const cfg = await this.mapConfigService.getPreviewMapConfig({
       extent: this.extent,
       layers: [
         {
-          type: 'wms',
+          type: 'esri-feature',
           id: 'restricted-areas',
           title: 'Area Restrictions',
-          serviceUrl: databcUrl,
-          layerName: 'WHSE_LAND_AND_NATURAL_RESOURCE.PROT_RESTRICTED_AREAS_SP',
-          version: '1.1.1',
+          serviceUrl: agolAreaRestrictionsUrl,
+          drawingInfo: AREA_RESTRICTIONS_DRAWING_INFO,
           opacity: 0.5,
           isVisible: true,
         },

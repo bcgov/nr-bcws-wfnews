@@ -1,7 +1,7 @@
 import { UntypedFormControl } from '@angular/forms';
 import { Preferences } from '@capacitor/preferences';
 import {
-  ACTIVE_BANS_TYPENAME,
+  fetchAgolBansFeatureCollection,
   MUNICIPALITIES_TYPENAME,
 } from '@app/utils/ban-municipalities-filter';
 import { clearBanMunicipalitiesCache } from '@app/utils/prohibition-categories';
@@ -90,6 +90,67 @@ describe('ActiveWildfireMapComponent location FAB', () => {
   });
 });
 
+describe('ActiveWildfireMapComponent resume', () => {
+  const BANS_URL = 'https://services6.test/Bans/FeatureServer/0/';
+  const start = new Date(2026, 6, 1, 12, 0, 0);
+  let fetchSpy: jasmine.Spy;
+
+  function resumable() {
+    const c: any = Object.create(ActiveWildfireMapComponent.prototype);
+    Object.assign(c, {
+      pausedAt: null,
+      refreshLocationState: jasmine.createSpy('refreshLocationState'),
+      smkApi: { reloadDataLayers: jasmine.createSpy('reloadDataLayers') },
+      refreshBanMunicipalities: jasmine.createSpy('refreshBanMunicipalities'),
+    });
+    return c;
+  }
+
+  function awayFor(c: any, ms: number) {
+    jasmine.clock().mockDate(start);
+    c.onPause();
+    jasmine.clock().mockDate(new Date(start.getTime() + ms));
+    c.onResume();
+  }
+
+  beforeEach(() => {
+    clearBanMunicipalitiesCache();
+    fetchSpy = spyOn(window, 'fetch').and.callFake(() =>
+      Promise.resolve({ ok: true, json: () => Promise.resolve({ features: [] }) }) as any,
+    );
+    jasmine.clock().install();
+  });
+
+  afterEach(() => {
+    jasmine.clock().uninstall();
+    clearBanMunicipalitiesCache();
+  });
+
+  it('reloads the map data and fetches the bans again after 5 minutes away', async () => {
+    const c = resumable();
+    await fetchAgolBansFeatureCollection(BANS_URL);
+
+    awayFor(c, 5 * 60 * 1000);
+    await fetchAgolBansFeatureCollection(BANS_URL);
+
+    expect(c.refreshLocationState).toHaveBeenCalledTimes(1);
+    expect(c.smkApi.reloadDataLayers).toHaveBeenCalledTimes(1);
+    expect(c.refreshBanMunicipalities).toHaveBeenCalledTimes(1);
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the map data after a short pause or a resume with no pause', () => {
+    const c = resumable();
+
+    awayFor(c, 5 * 60 * 1000 - 1);
+    c.onResume();
+
+    expect(c.refreshLocationState).toHaveBeenCalledTimes(2);
+    expect(c.smkApi.reloadDataLayers).not.toHaveBeenCalled();
+    expect(c.refreshBanMunicipalities).not.toHaveBeenCalled();
+  });
+});
+
 describe('ActiveWildfireMapComponent onSelectLayer', () => {
   function mapForLayerSelection() {
     const c: any = Object.create(ActiveWildfireMapComponent.prototype);
@@ -155,24 +216,26 @@ describe('ActiveWildfireMapComponent initMap bans municipalities sync', () => {
 
   it('syncs bans-and-prohibitions-municipalities with cat1/2/3 visibility without touching abms-municipalities', async () => {
     spyOn(window, 'fetch').and.callFake((url: RequestInfo | URL) => {
-      const text = String(url);
-      const features = text.includes(encodeURIComponent(ACTIVE_BANS_TYPENAME))
-        ? [
-            {
-              properties: { CATEGORY: 'Category 2' },
-              geometry: { type: 'Polygon', coordinates: [BAN_RING] },
-            },
-          ]
-        : text.includes(encodeURIComponent(MUNICIPALITIES_TYPENAME))
-        ? [
-            {
-              type: 'Feature',
-              id: 'muni-1',
-              properties: { ADMIN_AREA_NAME: 'City of Kelowna' },
-              geometry: { type: 'Polygon', coordinates: [MUNI_RING] },
-            },
-          ]
-        : [];
+      const parsed = new URL(String(url));
+      const features =
+        parsed.origin === 'https://agol.test' &&
+        parsed.pathname === '/bans/FeatureServer/0/query'
+          ? [
+              {
+                attributes: { CATEGORY: 'Category 2' },
+                geometry: { rings: [[...BAN_RING].reverse()] },
+              },
+            ]
+          : parsed.searchParams.get('typename') === MUNICIPALITIES_TYPENAME
+          ? [
+              {
+                type: 'Feature',
+                id: 'muni-1',
+                properties: { ADMIN_AREA_NAME: 'City of Kelowna' },
+                geometry: { type: 'Polygon', coordinates: [MUNI_RING] },
+              },
+            ]
+          : [];
       return Promise.resolve({
         ok: true,
         json: () => Promise.resolve({ features }),
@@ -196,7 +259,12 @@ describe('ActiveWildfireMapComponent initMap bans municipalities sync', () => {
         changedLayerVisibility: (cb: () => void) => {
           onVisibilityChanged = cb;
         },
-        layerId: { 'bans-and-prohibitions-municipalities': muniLayer },
+        layerId: {
+          'bans-and-prohibitions-municipalities': muniLayer,
+          'bans-and-prohibitions-cat1': {
+            config: { serviceUrl: 'https://agol.test/bans/FeatureServer/0' },
+          },
+        },
         displayContext: {
           layers: {
             isItemVisible: (id: string) => Boolean(visible[id]),

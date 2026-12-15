@@ -53,6 +53,7 @@ import {
 import * as turf from '@turf/turf';
 import { sortAddressList } from '@app/utils/address-search';
 import { syncBanMunicipalitiesLayer } from '@app/utils/prohibition-categories';
+import { clearServerDataCaches } from '@app/utils/server-data-cache';
 import { saveRecentSearch } from '@app/utils/recent-search';
 
 export type SelectedLayer =
@@ -74,6 +75,8 @@ const POINT_LINK_ZOOM = 8;
 const PANE_OPEN_WIDTH = 400;
 const PANE_STRIP_WIDTH = 24;
 const PANE_SLIDE_MS = 200;
+// CloudFront keeps map data for 5 minutes, so an earlier reload gets the same data.
+const RELOAD_AFTER_AWAY_MS = 5 * 60 * 1000;
 const easeOutCubic = (t: number) => 1 - (1 - t) ** 3;
 
 /** The location FAB: `off` has no permission, `finding` has no position yet. */
@@ -122,6 +125,9 @@ export class ActiveWildfireMapComponent
   locationState: LocationState = "off";
   private locating = false;
   private resumeListener: Promise<PluginListenerHandle>;
+  private pauseListener: Promise<PluginListenerHandle>;
+  private pausedAt: number | null = null;
+  private refreshBanMunicipalities?: () => void;
   private readonly destroying = new AbortController();
   public userLocation;
   isMapLoaded = false;
@@ -346,14 +352,33 @@ export class ActiveWildfireMapComponent
         }
       });
 
-    this.resumeListener = App.addListener("resume", () => {
-      this.refreshLocationState();
-    });
+    this.pauseListener = App.addListener("pause", () => this.onPause());
+    this.resumeListener = App.addListener("resume", () => this.onResume());
   }
 
   ngOnDestroy() {
     this.destroying.abort();
+    this.pauseListener?.then((handle) => handle.remove());
     this.resumeListener?.then((handle) => handle.remove());
+  }
+
+  onPause() {
+    this.pausedAt = Date.now();
+  }
+
+  onResume() {
+    this.refreshLocationState();
+    const away = this.pausedAt === null ? 0 : Date.now() - this.pausedAt;
+    this.pausedAt = null;
+    if (away >= RELOAD_AFTER_AWAY_MS) {
+      this.reloadMapData();
+    }
+  }
+
+  private reloadMapData() {
+    clearServerDataCaches();
+    this.smkApi?.reloadDataLayers();
+    this.refreshBanMunicipalities?.();
   }
 
   pushTextMatchToFront(val: string) {
@@ -777,7 +802,7 @@ export class ActiveWildfireMapComponent
   initMap(smk: any) {
     this.smkApi = new SmkApi(smk);
     this.resolveSmkApi(this.smkApi);
-    syncBanMunicipalitiesLayer(smk);
+    this.refreshBanMunicipalities = syncBanMunicipalitiesLayer(smk);
     this.initializeLayers();
   }
 

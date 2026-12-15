@@ -1,4 +1,3 @@
-import { HttpClient } from '@angular/common/http';
 import { ChangeDetectorRef, Component, Input, OnInit } from '@angular/core';
 import { Meta } from '@angular/platform-browser';
 import { Router as Route } from '@angular/router';
@@ -12,11 +11,10 @@ import { EventFeatureService } from '@app/services/event-feature.service';
 import { PublishedIncidentService } from '@app/services/published-incident-service';
 import { ResourcesRoutes, convertToDateYear, setDisplayColor } from '@app/utils';
 import {
-  compactSld,
   getBanMunicipalitiesFeatureCollection,
   loadBanMunicipalities,
   parseProhibitionCategories,
-  prohibitionCategoryCqlFilter,
+  prohibitionCategoryPreviewLayer,
   prohibitionMunicipalitiesPreviewLayer,
 } from '@app/utils/prohibition-categories';
 import { FullDetailsMapService } from '@app/services/full-details-map.service';
@@ -61,7 +59,6 @@ export class BansFullDetailsComponent implements OnInit {
     private appConfigService: AppConfigService,
     private eventFeatureService: EventFeatureService,
     private publishedIncidentService: PublishedIncidentService,
-    private httpClient: HttpClient,
     private route: Route,
     private shareService: ShareService,
     private metaService: Meta,
@@ -77,56 +74,39 @@ export class BansFullDetailsComponent implements OnInit {
   }
 
   async initMap() {
-    const sld = (name: string) =>
-      this.httpClient
-        .get('assets/js/smk/' + name, { responseType: 'text' })
-        .toPromise();
+    const ban = await this.eventFeatureService.getBan(this.id);
 
-    const [cat1sld, cat2sld, cat3sld, ban] = await Promise.all([
-      sld('bans-cat1.sld'),
-      sld('bans-cat2.sld'),
-      sld('bans-cat3.sld'),
-      this.eventFeatureService.getBan(this.id),
-    ]);
-
-    const databcUrl = this.appConfigService
-      .getConfig()['mapServices']['openmapsBaseUrl'].toString();
-
-    // SMK's wms layer takes the SLD and the CQL filter directly.
-    const category = (id: string, sldBody: string, where: string) => ({
-      type: 'wms',
-      id,
-      title: id,
-      serviceUrl: databcUrl,
-      layerName: 'WHSE_LAND_AND_NATURAL_RESOURCE.PROT_BANS_AND_PROHIBITIONS_SP',
-      version: '1.1.1',
-      sld: compactSld(sldBody),
-      where,
-      opacity: 0.5,
-      isVisible: true,
-    });
+    const config = this.appConfigService.getConfig();
+    const databcUrl = config['mapServices']['openmapsBaseUrl'].toString();
+    const agolBansUrl = config['externalAppConfig']['AGOLBansAndProhibitions']
+      .toString()
+      .replace(/\/+$/, '');
 
     const { isCat1, isCat2, isCat3 } = parseProhibitionCategories(
       ban?.attributes?.CATEGORY,
     );
     const layers = [];
     if (isCat3) {
-      layers.push(category('bans-cat3', cat3sld, prohibitionCategoryCqlFilter(3)));
+      layers.push(prohibitionCategoryPreviewLayer(3, agolBansUrl));
     }
     if (isCat2) {
-      layers.push(category('bans-cat2', cat2sld, prohibitionCategoryCqlFilter(2)));
+      layers.push(prohibitionCategoryPreviewLayer(2, agolBansUrl));
     }
     if (isCat1) {
-      layers.push(category('bans-cat1', cat1sld, prohibitionCategoryCqlFilter(1)));
+      layers.push(prohibitionCategoryPreviewLayer(1, agolBansUrl));
     }
     let municipalities: ReturnType<typeof getBanMunicipalitiesFeatureCollection> | null = null;
     if (layers.length > 0) {
       layers.unshift(prohibitionMunicipalitiesPreviewLayer());
-      municipalities = getBanMunicipalitiesFeatureCollection(databcUrl, {
-        isCat1,
-        isCat2,
-        isCat3,
-      });
+      municipalities = getBanMunicipalitiesFeatureCollection(
+        databcUrl,
+        agolBansUrl,
+        {
+          isCat1,
+          isCat2,
+          isCat3,
+        },
+      );
     }
 
     const cfg = await this.mapConfigService.getPreviewMapConfig({

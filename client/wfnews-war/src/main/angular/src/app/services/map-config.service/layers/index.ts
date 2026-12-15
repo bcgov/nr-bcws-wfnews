@@ -29,6 +29,8 @@ export interface layerSettings {
   drivebcBaseUrl: string;
   wfnewsUrl: string;
   evacOrdersURL: string;
+  areaRestrictionsURL: string;
+  bansAndProhibitionsURL: string;
   bansPgUrl: string;
   bansCaribooUrl: string;
   bansKamloopsUrl: string;
@@ -48,6 +50,8 @@ export function LayerConfig(
     services6BaseUrl: mapServices['services6BaseUrl'],
     wfnewsUrl: mapServices['wfnews'],
     evacOrdersURL: appConfigService.getConfig().externalAppConfig['AGOLevacOrders'].toString(),
+    areaRestrictionsURL: appConfigService.getConfig().externalAppConfig['AGOLareaRestrictions'].toString().replace(/\/+$/, ''),
+    bansAndProhibitionsURL: appConfigService.getConfig().externalAppConfig['AGOLBansAndProhibitions'].toString().replace(/\/+$/, ''),
     bansPgUrl: appConfigService.getConfig().externalAppConfig['bansPgUrl'].toString(),
     bansCaribooUrl: appConfigService.getConfig().externalAppConfig['bansCaribooUrl'].toString(),
     bansKamloopsUrl: appConfigService.getConfig().externalAppConfig['bansKamloopsUrl'].toString(),

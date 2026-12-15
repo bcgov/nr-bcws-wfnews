@@ -40,15 +40,42 @@ return;
       return Promise.reject();
     }
 
-    layerVisibilities.forEach(({ itemId: id, visible, reload }) => {
-      this.smkMap.$viewer.displayContext.layers.setItemVisible(id, visible);
+    const viewer = this.smkMap.$viewer;
+    const displayLayers = viewer?.displayContext?.layers;
+    const itemIdMap = displayLayers?.itemId;
 
-      if (reload) {
-        this.smkMap.$viewer.layerIdPromise[id] = null;
+    layerVisibilities.forEach(({ itemId: id, visible, reload }) => {
+      if (itemIdMap) {
+        if (!(id in itemIdMap) && !reload) {
+          return;
+        }
+        const entries = itemIdMap[id];
+        const needsChange =
+          visible === false
+            ? Boolean(entries?.[0]?.isVisible)
+            : !entries?.every((entry: any) => Boolean(entry.isVisible));
+        if (reload || needsChange) {
+          displayLayers.setItemVisible(id, visible);
+        }
+      } else {
+        displayLayers?.setItemVisible?.(id, visible);
+      }
+
+      if (reload && viewer?.layerIdPromise) {
+        viewer.layerIdPromise[id] = null;
       }
     });
 
-    return this.smkMap.$viewer.updateLayersVisible();
+    return Promise.resolve(viewer.updateLayersVisible()).then((res) => {
+      if (
+        !viewer.loading &&
+        viewer.deadViewerLayer &&
+        Object.keys(viewer.deadViewerLayer).length > 0
+      ) {
+        viewer.finishedLoading?.();
+      }
+      return res;
+    });
   }
 
   getVisibleLayers() {
@@ -66,4 +93,31 @@ return;
 
     block(this.smkMap.$viewer.layerId[layerId].config);
   }
+
+  /** Makes SMK fetch the data of each visible feature layer again. */
+  reloadDataLayers(): Promise<void> {
+    const viewer = this.smkMap?.$viewer;
+    if (!viewer?.visibleLayer || !viewer.deadViewerLayer) {
+      return Promise.resolve();
+    }
+    const keys = Object.keys(viewer.visibleLayer).filter((key) =>
+      key.split('##').some((id) => loadsOnce(viewer.layerId?.[id]?.config)),
+    );
+    if (!keys.length) {
+      return Promise.resolve();
+    }
+
+    // SMK reuses a layer that is on the map and removes one only in finishedLoading.
+    keys.forEach((key) => {
+      viewer.deadViewerLayer[key] = true;
+      viewer.layerIdPromise[key] = null;
+    });
+    viewer.finishedLoading();
+    return Promise.resolve(viewer.updateLayersVisible()).then(() => undefined);
+  }
+}
+
+// These types fetch all their data once, when SMK creates the layer.
+function loadsOnce(config: any): boolean {
+  return config?.type === 'esri-feature' || (config?.type === 'vector' && !!config.dataUrl);
 }

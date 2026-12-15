@@ -4,7 +4,7 @@ import {
   EVACUATION_DRAWING_INFO,
   FIRE_PERIMETER_DRAWING_INFO,
 } from '@app/services/map-config.service/layers/evacuation-orders-and-alerts-wms.config';
-import { HttpClient } from '@angular/common/http';
+import { AREA_RESTRICTIONS_DRAWING_INFO } from '@app/services/map-config.service/layers/area-restrictions.config';
 import {
   AfterViewInit,
   ChangeDetectionStrategy,
@@ -23,11 +23,10 @@ import { MapConfigService } from '@app/services/map-config.service';
 import { boundsToExtent, drawNearbyIncidents, extentToParam, fireOfNote, stageDot } from '@app/utils/preview-map';
 import { pingMarker } from '@app/utils/map-markers';
 import {
-  compactSld,
   getBanMunicipalitiesFeatureCollection,
   loadBanMunicipalities,
   parseProhibitionCategories,
-  prohibitionCategoryCqlFilter,
+  prohibitionCategoryPreviewLayer,
   prohibitionMunicipalitiesPreviewLayer,
 } from '@app/utils/prohibition-categories';
 import { AppConfigService } from '@wf1/core-ui';
@@ -78,7 +77,6 @@ export class IncidentHeaderPanelComponent implements AfterViewInit, OnInit {
     private publishedIncidentService: PublishedIncidentService,
     private route: ActivatedRoute,
     private agolService: AGOLService,
-    private http: HttpClient,
     private cdr: ChangeDetectorRef,
     private metaService: Meta,
     private mapConfigService: MapConfigService,
@@ -155,12 +153,11 @@ export class IncidentHeaderPanelComponent implements AfterViewInit, OnInit {
       }
       layers = [
         {
-          type: 'wms',
+          type: 'esri-feature',
           id: 'restricted-areas',
           title: 'Area Restrictions',
-          serviceUrl: databcUrl,
-          layerName: 'WHSE_LAND_AND_NATURAL_RESOURCE.PROT_RESTRICTED_AREAS_SP',
-          version: '1.1.1',
+          serviceUrl: external['AGOLareaRestrictions'].toString().replace(/\/+$/, ''),
+          drawingInfo: AREA_RESTRICTIONS_DRAWING_INFO,
           opacity: 0.8,
           isVisible: true,
         },
@@ -174,7 +171,10 @@ export class IncidentHeaderPanelComponent implements AfterViewInit, OnInit {
       if (polygonData?.length) {
         this.bounds = getPolygonBond(polygonData);
       }
-      layers = await this.banLayers(databcUrl);
+      const agolBansUrl = external['AGOLBansAndProhibitions']
+        .toString()
+        .replace(/\/+$/, '');
+      layers = await this.banLayers(databcUrl, agolBansUrl);
     } else if (this.dangerRating) {
       location = [
         Number(this.dangerRating.centroid?.y),
@@ -248,25 +248,20 @@ export class IncidentHeaderPanelComponent implements AfterViewInit, OnInit {
     ];
   }
 
-  /** One WMS layer for each category the ban holds, each with its own SLD. */
-  private async banLayers(databcUrl: string) {
+  /** One esri-feature layer for each category the ban holds, each with its own drawingInfo. */
+  private async banLayers(databcUrl: string, agolBansUrl: string) {
     this.banMunicipalities =
       this.banCategories.isCat1 || this.banCategories.isCat2 || this.banCategories.isCat3
-        ? getBanMunicipalitiesFeatureCollection(databcUrl, this.banCategories)
+        ? getBanMunicipalitiesFeatureCollection(databcUrl, agolBansUrl, this.banCategories)
         : null;
 
-    const [cat1sld, cat2sld, cat3sld, extent] = await Promise.all([
-      this.http.get('assets/js/smk/bans-cat1.sld', { responseType: 'text' }).toPromise(),
-      this.http.get('assets/js/smk/bans-cat2.sld', { responseType: 'text' }).toPromise(),
-      this.http.get('assets/js/smk/bans-cat3.sld', { responseType: 'text' }).toPromise(),
-      this.agolService
-        .getBansAndProhibitionsById(this.params['eventNumber'], {
-          returnGeometry: false,
-          returnCentroid: false,
-          returnExtent: true,
-        })
-        .toPromise(),
-    ]);
+    const extent = await this.agolService
+      .getBansAndProhibitionsById(this.params['eventNumber'], {
+        returnGeometry: false,
+        returnCentroid: false,
+        returnExtent: true,
+      })
+      .toPromise();
 
     if (extent?.extent) {
       this.banExtent = [
@@ -275,28 +270,15 @@ export class IncidentHeaderPanelComponent implements AfterViewInit, OnInit {
       ];
     }
 
-    const category = (id: string, sldBody: string, where: string) => ({
-      type: 'wms',
-      id,
-      title: id,
-      serviceUrl: databcUrl,
-      layerName: 'WHSE_LAND_AND_NATURAL_RESOURCE.PROT_BANS_AND_PROHIBITIONS_SP',
-      version: '1.1.1',
-      sld: compactSld(sldBody),
-      where,
-      opacity: 0.5,
-      isVisible: true,
-    });
-
     const layers = [];
     if (this.banCategories.isCat3) {
-      layers.push(category('bans-cat3', cat3sld, prohibitionCategoryCqlFilter(3)));
+      layers.push(prohibitionCategoryPreviewLayer(3, agolBansUrl));
     }
     if (this.banCategories.isCat2) {
-      layers.push(category('bans-cat2', cat2sld, prohibitionCategoryCqlFilter(2)));
+      layers.push(prohibitionCategoryPreviewLayer(2, agolBansUrl));
     }
     if (this.banCategories.isCat1) {
-      layers.push(category('bans-cat1', cat1sld, prohibitionCategoryCqlFilter(1)));
+      layers.push(prohibitionCategoryPreviewLayer(1, agolBansUrl));
     }
     if (layers.length > 0) {
       layers.unshift(prohibitionMunicipalitiesPreviewLayer());

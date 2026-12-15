@@ -1,9 +1,14 @@
 import * as turf from '@turf/turf';
+import { arcgisToGeoJSON } from '@terraformer/arcgis';
+import { queryAllFeatures } from './arcgis-query';
+import { ServerDataCache } from './server-data-cache';
 
-export const ACTIVE_BANS_TYPENAME =
-  'pub:WHSE_LAND_AND_NATURAL_RESOURCE.PROT_BANS_AND_PROHIBITIONS_SP';
 export const MUNICIPALITIES_TYPENAME =
   'pub:WHSE_LEGAL_ADMIN_BOUNDARIES.ABMS_MUNICIPALITIES_SP';
+
+// About 2 px at zoom 12 (0.54 MB with gzip on INT); 0.001 was 6 px. Identify uses full shapes.
+export const BANS_MAX_ALLOWABLE_OFFSET = 0.0003;
+export const BANS_GEOMETRY_PRECISION = 5;
 
 const DEFAULT_BUFFER_KM = 10;
 const INTERSECT_SIMPLIFY_TOLERANCE = 0.005;
@@ -62,6 +67,27 @@ function hasValidRings(geometry: any): boolean {
   );
 }
 
+function simplifyPolygonCoords(polyCoords: any): any {
+  if (countVertices(polyCoords) <= SIMPLIFY_VERTEX_THRESHOLD) {
+    return polyCoords;
+  }
+  try {
+    const simplified = turf.simplify(turf.polygon(polyCoords), {
+      tolerance: INTERSECT_SIMPLIFY_TOLERANCE,
+      highQuality: false,
+    });
+    if (
+      Array.isArray(simplified?.geometry?.coordinates?.[0]) &&
+      simplified.geometry.coordinates[0].length >= 4
+    ) {
+      return simplified.geometry.coordinates;
+    }
+  } catch {
+    return polyCoords;
+  }
+  return polyCoords;
+}
+
 function prepareForIntersect(geometry: any): PreparedGeometry {
   const cached = preparedCache.get(geometry);
   if (cached) {
@@ -73,16 +99,24 @@ function prepareForIntersect(geometry: any): PreparedGeometry {
   let prepared = feature;
 
   if (countVertices(geometry.coordinates) > SIMPLIFY_VERTEX_THRESHOLD) {
-    try {
-      const simplified = turf.simplify(feature, {
-        tolerance: INTERSECT_SIMPLIFY_TOLERANCE,
-        highQuality: false,
-      });
-      if (hasValidRings(simplified?.geometry)) {
-        prepared = simplified;
+    if (geometry.type === 'MultiPolygon') {
+      prepared = turf.multiPolygon(
+        geometry.coordinates.map((polyCoords: any) =>
+          simplifyPolygonCoords(polyCoords),
+        ),
+      );
+    } else {
+      try {
+        const simplified = turf.simplify(feature, {
+          tolerance: INTERSECT_SIMPLIFY_TOLERANCE,
+          highQuality: false,
+        });
+        if (hasValidRings(simplified?.geometry)) {
+          prepared = simplified;
+        }
+      } catch {
+        prepared = feature;
       }
-    } catch {
-      prepared = feature;
     }
   }
 
@@ -167,12 +201,24 @@ export function selectBanMunicipalities(
   return selected;
 }
 
-let activeBansPromise: Promise<ActiveBanFeature[] | null> | null = null;
-let municipalitiesPromise: Promise<MunicipalityFeature[] | null> | null = null;
+export interface GeoJsonFeatureCollection {
+  type: 'FeatureCollection';
+  features: any[];
+}
+
+const agolBans = new ServerDataCache<GeoJsonFeatureCollection | null>({
+  onError: () => null,
+});
+// Boundaries rarely change, so only a restart or a page refresh loads them again.
+const municipalities = new ServerDataCache<MunicipalityFeature[] | null>({
+  maxAgeMs: Infinity,
+  keepOnResume: true,
+  onError: () => null,
+});
 
 export function clearBanMunicipalitiesCache(): void {
-  activeBansPromise = null;
-  municipalitiesPromise = null;
+  agolBans.clear();
+  municipalities.clear();
 }
 
 function buildWfsFeatureUrl(
@@ -192,38 +238,66 @@ function buildWfsFeatureUrl(
   return openmapsBaseUrl + (openmapsBaseUrl.includes('?') ? '&' : '?') + params;
 }
 
+export function buildAgolBansQueryUrl(agolBansUrl: string): string {
+  const baseUrl = agolBansUrl.replace(/\/+$/, '');
+  const params = new URLSearchParams({
+    where: '1=1',
+    outFields: '*',
+    outSR: '4326',
+    f: 'json',
+    maxAllowableOffset: String(BANS_MAX_ALLOWABLE_OFFSET),
+    geometryPrecision: String(BANS_GEOMETRY_PRECISION),
+    cacheHint: 'true',
+  });
+  return `${baseUrl}/query?${params}`;
+}
+
 /**
- * Fetches active ban polygons from OpenMaps WFS and caches the promise.
- * Returns `null` on request failure so callers retry next time.
+ * Fetches generalized active bans Esri JSON (`f=json`) from AGOL FeatureServer,
+ * converts it to GeoJSON via `@terraformer/arcgis`, and shares one cached
+ * promise across all ban category layers and municipality filtering.
+ * Returns `null` on request or AGOL error so callers retry next time.
  */
-export function fetchActiveBanFeatures(
-  openmapsBaseUrl: string,
-): Promise<ActiveBanFeature[] | null> {
-  if (!openmapsBaseUrl) {
+export function fetchAgolBansFeatureCollection(
+  agolBansUrl: string,
+): Promise<GeoJsonFeatureCollection | null> {
+  if (!agolBansUrl) {
     return Promise.resolve(null);
   }
-  const url = buildWfsFeatureUrl(
-    openmapsBaseUrl,
-    ACTIVE_BANS_TYPENAME,
-    'CATEGORY,SHAPE',
+  const url = buildAgolBansQueryUrl(agolBansUrl);
+  return agolBans.get(url, () =>
+    queryAllFeatures(url).then((data): GeoJsonFeatureCollection => {
+      const rawFeatures = Array.isArray(data?.features) ? data.features : [];
+      if (!rawFeatures.length) {
+        return { type: 'FeatureCollection', features: [] };
+      }
+      const converted = arcgisToGeoJSON({ features: rawFeatures } as any) as any;
+      return {
+        type: 'FeatureCollection',
+        features: Array.isArray(converted?.features) ? converted.features : [],
+      };
+    }),
   );
+}
 
-  activeBansPromise ??= fetch(url)
-    .then((resp) => (resp.ok ? resp.json() : Promise.reject(resp.status)))
-    .then((data) =>
-      (data?.features || [])
-        .map((feature: any) => ({
-          category: feature?.properties?.CATEGORY ?? null,
-          geometry: feature?.geometry,
-        }))
-        .filter((ban: ActiveBanFeature) => isPolygonGeometry(ban.geometry)),
-    )
-    .catch(() => {
-      activeBansPromise = null;
+/**
+ * Reuses the shared AGOL active bans GeoJSON fetch and returns polygon features
+ * with their CATEGORY for municipality spatial filtering.
+ */
+export function fetchActiveBanFeatures(
+  agolBansUrl: string,
+): Promise<ActiveBanFeature[] | null> {
+  return fetchAgolBansFeatureCollection(agolBansUrl).then((fc) => {
+    if (!fc) {
       return null;
-    });
-
-  return activeBansPromise;
+    }
+    return fc.features
+      .map((feature: any) => ({
+        category: feature?.properties?.CATEGORY ?? null,
+        geometry: feature?.geometry,
+      }))
+      .filter((ban: ActiveBanFeature) => isPolygonGeometry(ban.geometry));
+  });
 }
 
 /**
@@ -242,24 +316,20 @@ export function fetchMunicipalityFeatures(
     'ADMIN_AREA_NAME,SHAPE',
   );
 
-  municipalitiesPromise ??= fetch(url)
-    .then((resp) => (resp.ok ? resp.json() : Promise.reject(resp.status)))
-    .then((data) =>
-      (data?.features || [])
-        .map(
-          (feature: any): MunicipalityFeature => ({
-            type: 'Feature',
-            ...(feature?.id !== undefined ? { id: feature.id } : {}),
-            properties: feature?.properties || {},
-            geometry: feature?.geometry,
-          }),
-        )
-        .filter((muni: MunicipalityFeature) => isPolygonGeometry(muni.geometry)),
-    )
-    .catch(() => {
-      municipalitiesPromise = null;
-      return null;
-    });
-
-  return municipalitiesPromise;
+  return municipalities.get(url, () =>
+    fetch(url)
+      .then((resp) => (resp.ok ? resp.json() : Promise.reject(resp.status)))
+      .then((data) =>
+        (data?.features || [])
+          .map(
+            (feature: any): MunicipalityFeature => ({
+              type: 'Feature',
+              ...(feature?.id !== undefined ? { id: feature.id } : {}),
+              properties: feature?.properties || {},
+              geometry: feature?.geometry,
+            }),
+          )
+          .filter((muni: MunicipalityFeature) => isPolygonGeometry(muni.geometry)),
+      ),
+  );
 }

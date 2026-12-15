@@ -16,6 +16,7 @@ import {
   filterMunicipalityBanFeatureSet,
 } from '@app/utils/identify-results';
 import { haversineDistance } from '@app/services/wfnews-map.service/util';
+import { ServerDataCache } from '@app/utils/server-data-cache';
 import { PointIdService } from '../../services/point-id.service';
 import { WFMapService } from '../../services/wf-map.service';
 
@@ -290,7 +291,12 @@ const STATION_LAYER = 'weather-stations';
 const STATION_WAIT_MS = 500;
 
 // One list per URL for every map: the WFS request SMK sends for a WMS identify, with no area.
-const stationLists: Record<string, Promise<any[]>> = {};
+// Stations rarely move, so only a restart or a page refresh loads the list again.
+const stationLists = new ServerDataCache<any[]>({
+  maxAgeMs: Infinity,
+  keepOnResume: true,
+  onError: () => [],
+});
 
 function stationList(smk): Promise<any[]> {
   const cfg = smk.$viewer.layerId?.[STATION_LAYER]?.config;
@@ -306,15 +312,11 @@ function stationList(smk): Promise<any[]> {
     outputformat: 'application/json',
   });
   const url = cfg.serviceUrl + (cfg.serviceUrl.includes('?') ? '&' : '?') + params;
-  stationLists[url] ??= fetch(url)
-    .then((resp) => (resp.ok ? resp.json() : Promise.reject(resp.status)))
-    .then((data) => data.features || [])
-    .catch(() => {
-      // The next identify tries again.
-      delete stationLists[url];
-      return [];
-    });
-  return stationLists[url];
+  return stationLists.get(url, () =>
+    fetch(url)
+      .then((resp) => (resp.ok ? resp.json() : Promise.reject(resp.status)))
+      .then((data) => data.features || []),
+  );
 }
 
 function within(p: Promise<unknown>, ms: number): Promise<void> {
