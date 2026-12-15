@@ -10,6 +10,7 @@ import { CapacitorHttp } from '@capacitor/core';
 import { AppConfigService } from '@wf1/core-ui';
 import { registerTimeDimension } from '@app/services/smk-time-dimension';
 import { registerEsriFeatureHatchPatterns } from '@app/services/smk-esri-feature-hatch';
+import { registerSmkFixes } from '@app/smk-fixes';
 import {
   isOfflineBasemapAvailable,
   OFFLINE_BASEMAP_ID,
@@ -192,6 +193,7 @@ export class WFMapService {
           })
           .then(() => {
             registerTimeDimension(SMK, window['Vue']);
+            registerSmkFixes(SMK);
             registerEsriFeatureHatchPatterns(SMK);
             if (isOfflineBasemapAvailable()) {
               registerOfflineBasemapProtocol();

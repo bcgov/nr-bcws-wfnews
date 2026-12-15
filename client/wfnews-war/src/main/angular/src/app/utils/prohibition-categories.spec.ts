@@ -351,15 +351,12 @@ describe('prohibition-categories', () => {
       const cat1Layer = {
         config: { serviceUrl: 'https://agol.test/bans/FeatureServer/0' },
       };
-      const deadViewerLayer: Record<string, boolean> = {
-        'bans-and-prohibitions-municipalities': true,
-      };
       const smk = {
         $viewer: {
           changedLayerVisibility: (cb: () => void) => {
             onVisibilityChanged = cb;
           },
-          deadViewerLayer,
+          deadViewerLayer: {},
           layerId: {
             'bans-and-prohibitions-municipalities': muniLayer,
             'bans-and-prohibitions-cat1': cat1Layer,
@@ -388,14 +385,11 @@ describe('prohibition-categories', () => {
       expect(loadedFc.features.map((f: any) => f.properties.ADMIN_AREA_NAME)).toEqual([
         'City of Kelowna',
       ]);
-      expect('bans-and-prohibitions-municipalities' in deadViewerLayer).toBe(false);
       expect(setItemVisible).toHaveBeenCalledWith('bans-and-prohibitions-municipalities', true);
 
-      // Firing again with unchanged categories clears any stale tombstone and does not reload
-      deadViewerLayer['bans-and-prohibitions-municipalities'] = true;
+      // Firing again with unchanged categories does not reload
       onVisibilityChanged();
       await new Promise((r) => setTimeout(r));
-      expect('bans-and-prohibitions-municipalities' in deadViewerLayer).toBe(false);
       expect(fetchSpy.calls.allArgs().map((a) => String(a[0]))).toContain(
         jasmine.stringMatching(/^https:\/\/agol\.test\/bans\/FeatureServer\/0\/query\?/),
       );
