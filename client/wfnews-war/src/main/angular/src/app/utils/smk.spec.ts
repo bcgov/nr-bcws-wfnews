@@ -73,3 +73,58 @@ describe('SmkApi setDisplayContextItemsVisible', () => {
     expect(finishedLoading).not.toHaveBeenCalled();
   });
 });
+
+describe('SmkApi reloadDataLayers', () => {
+  function viewerWith(visibleIds: string[], deadViewerLayer: Record<string, boolean>) {
+    const calls: string[] = [];
+    const layerIdPromise: Record<string, any> = {};
+    visibleIds.forEach((id) => (layerIdPromise[id] = Promise.resolve()));
+    const viewer: any = {
+      visibleLayer: Object.fromEntries(visibleIds.map((id) => [id, {}])),
+      deadViewerLayer,
+      layerIdPromise,
+      layerId: {
+        'fire-perimeters': { config: { type: 'esri-feature' } },
+        'active-wildfires-out': { config: { type: 'vector', dataUrl: '/features' } },
+        'bans-and-prohibitions-municipalities': { config: { type: 'vector' } },
+        'danger-rating': { config: { type: 'wms' } },
+      },
+      finishedLoading: jasmine.createSpy('finishedLoading').and.callFake(() => {
+        calls.push('finishedLoading:' + Object.keys(viewer.deadViewerLayer).sort().join(','));
+      }),
+      updateLayersVisible: jasmine.createSpy('updateLayersVisible').and.callFake(() => {
+        calls.push('updateLayersVisible');
+        return Promise.resolve();
+      }),
+    };
+    return { viewer, calls };
+  }
+
+  it('drops the visible esri-feature and dataUrl layers so SMK creates them again', async () => {
+    const { viewer, calls } = viewerWith(
+      ['fire-perimeters', 'active-wildfires-out', 'bans-and-prohibitions-municipalities', 'danger-rating'],
+      { 'area-restrictions': true },
+    );
+
+    await new SmkApi({ $viewer: viewer }).reloadDataLayers();
+
+    // A layer that was already dead stays dead.
+    expect(calls).toEqual([
+      'finishedLoading:active-wildfires-out,area-restrictions,fire-perimeters',
+      'updateLayersVisible',
+    ]);
+    expect(viewer.layerIdPromise['fire-perimeters']).toBeNull();
+    expect(viewer.layerIdPromise['active-wildfires-out']).toBeNull();
+    expect(viewer.layerIdPromise['bans-and-prohibitions-municipalities']).not.toBeNull();
+    expect(viewer.layerIdPromise['danger-rating']).not.toBeNull();
+  });
+
+  it('does nothing when no visible layer loads its data once', async () => {
+    const { viewer } = viewerWith(['danger-rating'], {});
+
+    await new SmkApi({ $viewer: viewer }).reloadDataLayers();
+
+    expect(viewer.finishedLoading).not.toHaveBeenCalled();
+    expect(viewer.updateLayersVisible).not.toHaveBeenCalled();
+  });
+});

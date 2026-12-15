@@ -259,12 +259,12 @@ export function loadBanMunicipalities(
  * Keeps `bans-and-prohibitions-municipalities` vector data and visibility
  * in sync with the active Category 1/2/3 ban layers on the main SMK map.
  */
-export function syncBanMunicipalitiesLayer(smk: any): void {
+export function syncBanMunicipalitiesLayer(smk: any): () => void {
   let syncToken = 0;
   let lastLoadedKey: string | null = null;
   let scheduled = false;
 
-  smk?.$viewer?.changedLayerVisibility?.(() => {
+  const schedule = () => {
     if (scheduled) {
       return;
     }
@@ -335,5 +335,12 @@ export function syncBanMunicipalitiesLayer(smk: any): void {
         displayLayers.setItemVisible(BANS_MUNICIPALITIES_LAYER_ID, true);
       }
     });
-  });
+  };
+
+  smk?.$viewer?.changedLayerVisibility?.(schedule);
+  // Loads the fill again even when the visible categories have not changed.
+  return () => {
+    lastLoadedKey = null;
+    schedule();
+  };
 }

@@ -93,4 +93,31 @@ return;
 
     block(this.smkMap.$viewer.layerId[layerId].config);
   }
+
+  /** Makes SMK fetch the data of each visible feature layer again. */
+  reloadDataLayers(): Promise<void> {
+    const viewer = this.smkMap?.$viewer;
+    if (!viewer?.visibleLayer || !viewer.deadViewerLayer) {
+      return Promise.resolve();
+    }
+    const keys = Object.keys(viewer.visibleLayer).filter((key) =>
+      key.split('##').some((id) => loadsOnce(viewer.layerId?.[id]?.config)),
+    );
+    if (!keys.length) {
+      return Promise.resolve();
+    }
+
+    // SMK reuses a layer that is on the map and removes one only in finishedLoading.
+    keys.forEach((key) => {
+      viewer.deadViewerLayer[key] = true;
+      viewer.layerIdPromise[key] = null;
+    });
+    viewer.finishedLoading();
+    return Promise.resolve(viewer.updateLayersVisible()).then(() => undefined);
+  }
+}
+
+// These types fetch all their data once, when SMK creates the layer.
+function loadsOnce(config: any): boolean {
+  return config?.type === 'esri-feature' || (config?.type === 'vector' && !!config.dataUrl);
 }

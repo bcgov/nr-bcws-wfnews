@@ -15,6 +15,7 @@ import {
   prohibitionMunicipalitiesPreviewLayer,
   syncBanMunicipalitiesLayer,
 } from './prohibition-categories';
+import { clearServerDataCaches } from './server-data-cache';
 
 const KELOWNA_RING = [
   [-119.6, 49.8],
@@ -301,6 +302,62 @@ describe('prohibition-categories', () => {
       expect(fc.features.map((f: any) => f.properties.ADMIN_AREA_NAME)).toEqual([
         'City of Kelowna',
       ]);
+    });
+
+    it('refresh loads the fill again from new bans and keeps the cached municipalities', async () => {
+      let banFeatures: any[] = [
+        { attributes: { CATEGORY: 'Category 1' }, geometry: { rings: [[...KELOWNA_RING].reverse()] } },
+      ];
+      let muniFetches = 0;
+      spyOn(window, 'fetch').and.callFake((url: RequestInfo | URL) => {
+        const isBans = String(url).includes('/FeatureServer/0/query');
+        muniFetches += isBans ? 0 : 1;
+        const features = isBans ? banFeatures : [KELOWNA_MUNI, KAMLOOPS_MUNI];
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ features }) }) as any;
+      });
+      const muniLayer = {
+        config: { serviceUrl: 'https://openmaps.test/wms' },
+        load: jasmine.createSpy('load'),
+        clear: jasmine.createSpy('clear'),
+      };
+      let onVisibilityChanged: () => void;
+      const visible: Record<string, boolean> = { 'bans-and-prohibitions-cat1': true };
+      const smk = {
+        $viewer: {
+          changedLayerVisibility: (cb: () => void) => (onVisibilityChanged = cb),
+          deadViewerLayer: {},
+          layerId: {
+            'bans-and-prohibitions-municipalities': muniLayer,
+            'bans-and-prohibitions-cat1': {
+              config: { serviceUrl: 'https://agol.test/bans/FeatureServer/0' },
+            },
+          },
+          displayContext: {
+            layers: {
+              isItemVisible: (id: string) => Boolean(visible[id]),
+              setItemVisible: (id: string, v: boolean) => (visible[id] = v),
+            },
+          },
+        },
+      };
+      const names = () =>
+        muniLayer.load.calls.mostRecent().args[0].features.map((f: any) => f.properties.ADMIN_AREA_NAME);
+
+      const refresh = syncBanMunicipalitiesLayer(smk);
+      onVisibilityChanged();
+      await new Promise((r) => setTimeout(r));
+      expect(names()).toEqual(['City of Kelowna']);
+
+      banFeatures = [
+        { attributes: { CATEGORY: 'Category 1' }, geometry: { rings: [[...KAMLOOPS_RING].reverse()] } },
+      ];
+      clearServerDataCaches();
+      refresh();
+      await new Promise((r) => setTimeout(r));
+
+      expect(muniLayer.load).toHaveBeenCalledTimes(2);
+      expect(names()).toEqual(['City of Kamloops']);
+      expect(muniFetches).toBe(1);
     });
 
     it('loads resolved FeatureCollection in loadBanMunicipalities and ignores null or rejected promises', async () => {

@@ -1,6 +1,9 @@
 import { UntypedFormControl } from '@angular/forms';
 import { Preferences } from '@capacitor/preferences';
-import { MUNICIPALITIES_TYPENAME } from '@app/utils/ban-municipalities-filter';
+import {
+  fetchAgolBansFeatureCollection,
+  MUNICIPALITIES_TYPENAME,
+} from '@app/utils/ban-municipalities-filter';
 import { clearBanMunicipalitiesCache } from '@app/utils/prohibition-categories';
 import { RECENT_SEARCH_STORAGE_KEY } from '@app/utils/recent-search';
 import { of } from 'rxjs';
@@ -84,6 +87,67 @@ describe('ActiveWildfireMapComponent location FAB', () => {
     await c.useMyCurrentLocation();
     expect(c.locationState).toBe('finding');
     expect(c.locating).toBe(false);
+  });
+});
+
+describe('ActiveWildfireMapComponent resume', () => {
+  const BANS_URL = 'https://services6.test/Bans/FeatureServer/0/';
+  const start = new Date(2026, 6, 1, 12, 0, 0);
+  let fetchSpy: jasmine.Spy;
+
+  function resumable() {
+    const c: any = Object.create(ActiveWildfireMapComponent.prototype);
+    Object.assign(c, {
+      pausedAt: null,
+      refreshLocationState: jasmine.createSpy('refreshLocationState'),
+      smkApi: { reloadDataLayers: jasmine.createSpy('reloadDataLayers') },
+      refreshBanMunicipalities: jasmine.createSpy('refreshBanMunicipalities'),
+    });
+    return c;
+  }
+
+  function awayFor(c: any, ms: number) {
+    jasmine.clock().mockDate(start);
+    c.onPause();
+    jasmine.clock().mockDate(new Date(start.getTime() + ms));
+    c.onResume();
+  }
+
+  beforeEach(() => {
+    clearBanMunicipalitiesCache();
+    fetchSpy = spyOn(window, 'fetch').and.callFake(() =>
+      Promise.resolve({ ok: true, json: () => Promise.resolve({ features: [] }) }) as any,
+    );
+    jasmine.clock().install();
+  });
+
+  afterEach(() => {
+    jasmine.clock().uninstall();
+    clearBanMunicipalitiesCache();
+  });
+
+  it('reloads the map data and fetches the bans again after 5 minutes away', async () => {
+    const c = resumable();
+    await fetchAgolBansFeatureCollection(BANS_URL);
+
+    awayFor(c, 5 * 60 * 1000);
+    await fetchAgolBansFeatureCollection(BANS_URL);
+
+    expect(c.refreshLocationState).toHaveBeenCalledTimes(1);
+    expect(c.smkApi.reloadDataLayers).toHaveBeenCalledTimes(1);
+    expect(c.refreshBanMunicipalities).toHaveBeenCalledTimes(1);
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the map data after a short pause or a resume with no pause', () => {
+    const c = resumable();
+
+    awayFor(c, 5 * 60 * 1000 - 1);
+    c.onResume();
+
+    expect(c.refreshLocationState).toHaveBeenCalledTimes(2);
+    expect(c.smkApi.reloadDataLayers).not.toHaveBeenCalled();
+    expect(c.refreshBanMunicipalities).not.toHaveBeenCalled();
   });
 });
 
