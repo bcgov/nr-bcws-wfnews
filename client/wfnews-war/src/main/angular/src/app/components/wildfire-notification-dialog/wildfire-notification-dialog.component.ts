@@ -4,7 +4,6 @@ import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
 @Component({
   selector: 'wildfire-notification-dialog',
   templateUrl: './wildfire-notification-dialog.component.html',
-  styleUrls: ['./wildfire-notification-dialog.component.scss'],
 })
 export class WildfireNotificationDialogComponent {
   constructor(

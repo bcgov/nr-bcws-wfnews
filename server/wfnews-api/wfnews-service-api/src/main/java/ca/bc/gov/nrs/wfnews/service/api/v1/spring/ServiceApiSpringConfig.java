@@ -16,9 +16,11 @@ import org.springframework.context.annotation.Import;
 import org.springframework.context.support.ResourceBundleMessageSource;
 
 import ca.bc.gov.nrs.wfnews.persistence.v1.spring.PersistenceSpringConfig;
+import ca.bc.gov.nrs.wfnews.service.api.v1.AppVersionPolicyService;
 import ca.bc.gov.nrs.wfnews.service.api.v1.EmailNotificationService;
 import ca.bc.gov.nrs.wfnews.service.api.v1.IncidentsService;
 import ca.bc.gov.nrs.wfnews.service.api.v1.config.EmailNotificationConfig;
+import ca.bc.gov.nrs.wfnews.service.api.v1.impl.AppVersionPolicyServiceImpl;
 import ca.bc.gov.nrs.wfnews.service.api.v1.impl.EmailNotificationServiceImpl;
 import ca.bc.gov.nrs.wfnews.service.api.v1.impl.IncidentsServiceImpl;
 import ca.bc.gov.nrs.wfnews.service.api.v1.model.factory.AttachmentFactory;
@@ -183,6 +185,13 @@ public class ServiceApiSpringConfig {
 		result.setStatisticsDao(persistenceSpringConfig.statisticsDao());
 		result.setStatisticsFactory(statisticsFactory);
 		
+		return result;
+	}
+
+	@Bean
+	public AppVersionPolicyService appVersionPolicyService() {
+		AppVersionPolicyServiceImpl result = new AppVersionPolicyServiceImpl();
+		result.setAppVersionPolicyDao(persistenceSpringConfig.appVersionPolicyDao());
 		return result;
 	}
 	

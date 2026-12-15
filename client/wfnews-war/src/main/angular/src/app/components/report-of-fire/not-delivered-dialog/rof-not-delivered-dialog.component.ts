@@ -63,10 +63,6 @@ export function describeSubmitted(timestamp: number, now = Date.now()): string {
 @Component({
   selector: 'rof-not-delivered-dialog',
   templateUrl: './rof-not-delivered-dialog.component.html',
-  styleUrls: [
-    '../../common/permission-dialog/permission-dialog.component.scss',
-    './rof-not-delivered-dialog.component.scss',
-  ],
 })
 export class RofNotDeliveredDialogComponent {
   readonly text = ROF_NOT_DELIVERED_TEXT;

@@ -7,7 +7,7 @@ import {
 import {
   PERMISSION_BANNER,
   PERMISSION_DIALOG,
-} from '@app/components/common/permission-banner/permission-banner.constants';
+} from '@app/components/common/permission-dialog/permission.constants';
 import { Geolocation } from '@capacitor/geolocation';
 
 const MAX_CACHE_AGE = 30 * 1000;

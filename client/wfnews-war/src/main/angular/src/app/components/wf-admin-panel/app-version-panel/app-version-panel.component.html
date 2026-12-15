@@ -1,0 +1,85 @@
+<div class="container">
+  <div class="button-bar">
+    <wfnews-button
+      id="save-app-version-btn"
+      variant="primary"
+      label="Save Changes"
+      [disabled]="loading || saving || form.invalid || !hasChanges"
+      (buttonClicked)="saveChanges()">
+    </wfnews-button>
+  </div>
+
+  <div *ngIf="loading" class="loading-state">
+    <mat-spinner [diameter]="40"></mat-spinner>
+  </div>
+
+  <div *ngIf="!loading && loadFailed" class="error-state">
+    <p>Unable to load the current app version policy.</p>
+    <wfnews-button
+      id="retry-app-version-btn"
+      variant="secondary"
+      label="Retry"
+      (buttonClicked)="loadPolicy()">
+    </wfnews-button>
+  </div>
+
+  <form *ngIf="!loading && !loadFailed" [formGroup]="form">
+    <div class="report-panel" formGroupName="android">
+      <h2>Android</h2>
+      <div class="counts-panel">
+        <div class="field half-size">
+          <mat-form-field class="item-full-width" floatLabel="always">
+            <mat-label class="label">Latest Build</mat-label>
+            <input matInput class="disabled-input" type="text" inputmode="numeric" formControlName="latestBuild">
+            <mat-error *ngIf="androidGroup.get('latestBuild')?.hasError('nonNegativeInteger')">
+              Enter a whole number greater than or equal to 0.
+            </mat-error>
+          </mat-form-field>
+        </div>
+
+        <div class="field half-size">
+          <mat-form-field class="item-full-width" floatLabel="always">
+            <mat-label class="label">Minimum Build</mat-label>
+            <input matInput class="disabled-input" type="text" inputmode="numeric" formControlName="minimumBuild">
+            <mat-error *ngIf="androidGroup.get('minimumBuild')?.hasError('nonNegativeInteger')">
+              Enter a whole number greater than or equal to 0.
+            </mat-error>
+          </mat-form-field>
+        </div>
+      </div>
+
+      <div class="bounds-error" *ngIf="androidGroup.hasError('minimumExceedsLatest')">
+        Minimum Build cannot exceed Latest Build when Latest Build is greater than 0.
+      </div>
+    </div>
+
+    <div class="report-panel" formGroupName="ios">
+      <h2>iOS</h2>
+      <div class="counts-panel">
+        <div class="field half-size">
+          <mat-form-field class="item-full-width" floatLabel="always">
+            <mat-label class="label">Latest Build</mat-label>
+            <input matInput class="disabled-input" type="text" inputmode="numeric" formControlName="latestBuild">
+            <mat-error *ngIf="iosGroup.get('latestBuild')?.hasError('nonNegativeInteger')">
+              Enter a whole number greater than or equal to 0.
+            </mat-error>
+          </mat-form-field>
+        </div>
+
+        <div class="field half-size">
+          <mat-form-field class="item-full-width" floatLabel="always">
+            <mat-label class="label">Minimum Build</mat-label>
+            <input matInput class="disabled-input" type="text" inputmode="numeric" formControlName="minimumBuild">
+            <mat-error *ngIf="iosGroup.get('minimumBuild')?.hasError('nonNegativeInteger')">
+              Enter a whole number greater than or equal to 0.
+            </mat-error>
+          </mat-form-field>
+        </div>
+      </div>
+
+      <div class="bounds-error" *ngIf="iosGroup.hasError('minimumExceedsLatest')">
+        Minimum Build cannot exceed Latest Build when Latest Build is greater than 0.
+      </div>
+    </div>
+  </form>
+</div>

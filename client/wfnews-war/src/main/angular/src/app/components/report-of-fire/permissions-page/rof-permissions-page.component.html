@@ -9,7 +9,7 @@
       <span>I agree to share information provided in this report with BC Wildfire Service</span>
     </bc-checkbox>
   </div>
-  <permission-banner *ngIf="banner"
+  <notice-banner *ngIf="banner"
     class="location-banner"
     [class.leaving]="bannerLeaving"
     [heading]="banner.heading"
@@ -18,7 +18,7 @@
     [busy]="!!banner.busy"
     [success]="!!banner.success"
     (action)="onBannerAction()">
-  </permission-banner>
+  </notice-banner>
   <div class="call-option" *ngIf="showCallOption">
     <span>{{ bannerText.location.callToReport.question }}</span>
     <wfnews-button variant="tertiary" size="small" [label]="bannerText.location.callToReport.action"

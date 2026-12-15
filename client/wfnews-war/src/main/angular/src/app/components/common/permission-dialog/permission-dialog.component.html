@@ -1,13 +1,10 @@
-<div class="content">
-  <div class="title">{{ title }}</div>
-  <div class="icon">
-    <mat-icon *ngIf="data.kind === 'location'" svgIcon="location-off"></mat-icon>
-  </div>
+<wfnews-notice-dialog
+  [title]="title"
+  [icon]="data.kind === 'location' ? '/assets/images/svg-icons/location-off.svg' : undefined"
+  [primaryLabel]="actionLabel"
+  [primaryDisabled]="busy"
+  [secondaryLabel]="cancelLabel"
+  (primaryClick)="act()"
+  (secondaryClick)="close('cancel')">
   <p>{{ message }}</p>
-  <div class="button-group">
-    <wfnews-button *ngIf="actionLabel" variant="primary" [fullWidth]="true"
-      [label]="actionLabel" [disabled]="busy" (buttonClicked)="act()"></wfnews-button>
-    <wfnews-button variant="secondary" [fullWidth]="true" [label]="cancelLabel"
-      (buttonClicked)="close('cancel')"></wfnews-button>
-  </div>
-</div>
+</wfnews-notice-dialog>

@@ -102,8 +102,47 @@ public class SecurityFilterChainTest {
 		assertEquals(401, result.status);
 	}
 
+	@Test
+	public void publicAppVersionPolicyPermitsUnauthenticatedGetAndOptions() throws Exception {
+		Result getResult = request("GET", "/publicAppVersionPolicy", null);
+		assertTrue(getResult.reachedEndOfChain, "GET /publicAppVersionPolicy should bypass OAuth2; status="
+				+ getResult.status + " error=" + getResult.errorMessage);
+		assertEquals(200, getResult.status);
+
+		Result optionsResult = request("OPTIONS", "/publicAppVersionPolicy", null);
+		assertTrue(optionsResult.reachedEndOfChain, "OPTIONS /publicAppVersionPolicy should bypass OAuth2; status="
+				+ optionsResult.status + " error=" + optionsResult.errorMessage);
+		assertEquals(200, optionsResult.status);
+	}
+
+	@Test
+	public void adminAppVersionPolicyRequiresAuthAndTopLevelScope() throws Exception {
+		Result unauthGet = request("GET", "/appVersionPolicy", null);
+		assertEquals(401, unauthGet.status);
+
+		Result unauthPut = request("PUT", "/appVersionPolicy", null);
+		assertEquals(401, unauthPut.status);
+
+		this.stubTokenService.scopes = new String[] { "WFNEWS.SOME_OTHER_SCOPE" };
+		Result forbiddenPut = request("PUT", "/appVersionPolicy", "Bearer " + TOKEN);
+		assertEquals(403, forbiddenPut.status);
+
+		this.stubTokenService.scopes = new String[] { "WFNEWS.GET_TOPLEVEL", "WFNEWS.UPDATE_PUBLISHED_INCIDENT" };
+		Result authGet = request("GET", "/appVersionPolicy", "Bearer " + TOKEN);
+		assertTrue(authGet.reachedEndOfChain);
+		assertEquals(200, authGet.status);
+
+		Result authPut = request("PUT", "/appVersionPolicy", "Bearer " + TOKEN);
+		assertTrue(authPut.reachedEndOfChain);
+		assertEquals(200, authPut.status);
+	}
+
 	private Result post(String path, String authorizationHeader) throws Exception {
-		MockHttpServletRequest request = new MockHttpServletRequest("POST", path);
+		return request("POST", path, authorizationHeader);
+	}
+
+	private Result request(String method, String path, String authorizationHeader) throws Exception {
+		MockHttpServletRequest request = new MockHttpServletRequest(method, path);
 		request.setServletPath(path);
 		if (authorizationHeader != null) {
 			request.addHeader("Authorization", authorizationHeader);

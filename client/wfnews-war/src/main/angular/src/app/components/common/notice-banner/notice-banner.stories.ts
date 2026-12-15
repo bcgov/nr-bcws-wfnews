@@ -1,15 +1,15 @@
 import type { Meta, StoryObj } from '@storybook/angular';
-import { PermissionBannerComponent } from './permission-banner.component';
-import { PERMISSION_BANNER } from './permission-banner.constants';
+import { PERMISSION_BANNER } from '@app/components/common/permission-dialog/permission.constants';
+import { NoticeBannerComponent } from './notice-banner.component';
 
-const meta: Meta<PermissionBannerComponent> = {
-  title: 'Banners/PermissionBanner',
-  component: PermissionBannerComponent,
+const meta: Meta<NoticeBannerComponent> = {
+  title: 'Banners/NoticeBanner',
+  component: NoticeBannerComponent,
   tags: ['autodocs'],
 };
 
 export default meta;
-type Story = StoryObj<PermissionBannerComponent>;
+type Story = StoryObj<NoticeBannerComponent>;
 
 const push = PERMISSION_BANNER.push;
 const location = PERMISSION_BANNER.location;
@@ -52,5 +52,15 @@ export const locationServicesOff: Story = {
     heading: location.heading.off,
     message: location.message.nearestFirst,
     actionLabel: location.action.locationSettings,
+  },
+};
+
+export const updateRequired: Story = {
+  args: {
+    role: 'alert',
+    heading: 'Update Required',
+    message:
+      'A newer version of the app is required. Update now for the latest wildfire information.',
+    actionLabel: 'Update Now',
   },
 };

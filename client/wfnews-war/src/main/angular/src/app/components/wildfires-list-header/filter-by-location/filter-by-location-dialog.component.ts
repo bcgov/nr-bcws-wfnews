@@ -1,7 +1,7 @@
 import { Component, Inject, OnDestroy } from '@angular/core';
 import { UntypedFormControl } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogRef } from '@angular/material/dialog';
-import { PERMISSION_DIALOG } from '@app/components/common/permission-banner/permission-banner.constants';
+import { PERMISSION_DIALOG } from '@app/components/common/permission-dialog/permission.constants';
 import { PermissionDialogService } from '@app/components/common/permission-dialog/permission-dialog.service';
 import { LocationService } from '@app/services/location.service';
 import { PlaceData } from '@app/services/wfnews-map.service/place-data';

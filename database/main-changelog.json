@@ -375,6 +375,28 @@
           }
         ]
       }
+    },
+    {
+      "changeSet": {
+        "id": "01_01_00_02",
+        "author": "hwang",
+        "changes": [
+          {
+            "sqlFile": {
+              "dbms": "postgresql",
+              "endDelimiter": ";",
+              "path": "scripts/01_01_00/01/ddl/tables/CREATE.APP_VERSION_POLICY.sql"
+            }
+          },
+          {
+            "sqlFile": {
+              "dbms": "postgresql",
+              "endDelimiter": ";",
+              "path": "scripts/01_01_00/01/dml/SEED.APP_VERSION_POLICY.sql"
+            }
+          }
+        ]
+      }
     }
   ]
 }

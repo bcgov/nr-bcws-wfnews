@@ -1,0 +1,28 @@
+<div
+  class="content"
+  [attr.role]="role || 'dialog'"
+  [attr.aria-labelledby]="titleId">
+  <h2 class="title" [id]="titleId">{{ title }}</h2>
+  <div class="icon" *ngIf="icon">
+    <img alt="" [src]="icon" />
+  </div>
+  <ng-content></ng-content>
+  <div class="button-group" *ngIf="primaryLabel || secondaryLabel">
+    <wfnews-button
+      *ngIf="primaryLabel"
+      variant="primary"
+      [fullWidth]="true"
+      [label]="primaryLabel"
+      [iconPath]="primaryIconPath"
+      [disabled]="primaryDisabled"
+      (buttonClicked)="primaryClick.emit()">
+    </wfnews-button>
+    <wfnews-button
+      *ngIf="secondaryLabel"
+      variant="secondary"
+      [fullWidth]="true"
+      [label]="secondaryLabel"
+      (buttonClicked)="secondaryClick.emit()">
+    </wfnews-button>
+  </div>
+</div>
