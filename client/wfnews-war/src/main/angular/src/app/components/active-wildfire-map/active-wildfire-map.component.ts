@@ -1056,27 +1056,26 @@ export class ActiveWildfireMapComponent
       /* 04 */ { itemId: "bans-and-prohibitions", visible: false },
       /* 05 */ { itemId: "bans-and-prohibitions-highlight", visible: false },
       /* 06 */ { itemId: "area-restrictions", visible: false },
-      /* 07 */ { itemId: "area-restrictions-highlight", visible: false },
-      /* 08 */ { itemId: "fire-perimeters", visible: true }, // Always on
-      /* 09 */ { itemId: "active-wildfires-out", visible: false },
-      /* 10 */ { itemId: "closed-recreation-sites", visible: false },
-      /* 11 */ { itemId: "drive-bc-active-events", visible: false },
-      /* 12 */ { itemId: "bc-fire-centres", visible: true }, // Always on
-      /* 13 */ { itemId: "prescribed-fire", visible: false }, // Currently, we don't display this, but we keep it for consistency in indexing.
-      /* 14 */ { itemId: "eccc-pm25-smoke-forecast", visible: false },
-      /* 15 */ { itemId: "clab-indian-reserves", visible: false },
-      /* 16 */ { itemId: "fnt-treaty-land", visible: false },
-      /* 17 */ { itemId: "abms-municipalities", visible: false },
-      /* 18 */ { itemId: "abms-regional-districts", visible: false },
-      /* 19 */ { itemId: "bans-and-prohibitions-cat1", visible: false },
-      /* 20 */ { itemId: "bans-and-prohibitions-cat2", visible: false },
-      /* 21 */ { itemId: "bans-and-prohibitions-cat3", visible: false },
-      /* 22 */ { itemId: "active-wildfires-fire-of-note", visible: true }, // Always on
-      /* 23 */ { itemId: "active-wildfires-out-of-control", visible: true }, // Always on
-      /* 24 */ { itemId: "active-wildfires-holding", visible: true }, // Always on
-      /* 25 */ { itemId: "active-wildfires-under-control", visible: true }, // Always on
-      /* 26 */ { itemId: "bc-fire-centres-labels", visible: true }, // Always on
-      /* 27 */ { itemId: "bans-and-prohibitions-municipalities", visible: false },
+      /* 07 */ { itemId: "fire-perimeters", visible: true }, // Always on
+      /* 08 */ { itemId: "active-wildfires-out", visible: false },
+      /* 09 */ { itemId: "closed-recreation-sites", visible: false },
+      /* 10 */ { itemId: "drive-bc-active-events", visible: false },
+      /* 11 */ { itemId: "bc-fire-centres", visible: true }, // Always on
+      /* 12 */ { itemId: "prescribed-fire", visible: false }, // Currently, we don't display this, but we keep it for consistency in indexing.
+      /* 13 */ { itemId: "eccc-pm25-smoke-forecast", visible: false },
+      /* 14 */ { itemId: "clab-indian-reserves", visible: false },
+      /* 15 */ { itemId: "fnt-treaty-land", visible: false },
+      /* 16 */ { itemId: "abms-municipalities", visible: false },
+      /* 17 */ { itemId: "abms-regional-districts", visible: false },
+      /* 18 */ { itemId: "bans-and-prohibitions-cat1", visible: false },
+      /* 19 */ { itemId: "bans-and-prohibitions-cat2", visible: false },
+      /* 20 */ { itemId: "bans-and-prohibitions-cat3", visible: false },
+      /* 21 */ { itemId: "active-wildfires-fire-of-note", visible: true }, // Always on
+      /* 22 */ { itemId: "active-wildfires-out-of-control", visible: true }, // Always on
+      /* 23 */ { itemId: "active-wildfires-holding", visible: true }, // Always on
+      /* 24 */ { itemId: "active-wildfires-under-control", visible: true }, // Always on
+      /* 25 */ { itemId: "bc-fire-centres-labels", visible: true }, // Always on
+      /* 26 */ { itemId: "bans-and-prohibitions-municipalities", visible: false },
 
       // Not in a feature but need to be cleared
       { itemId: "current-conditions--default", visible: false },
@@ -1094,19 +1093,17 @@ export class ActiveWildfireMapComponent
 
         case "area-restrictions":
           layers[6].visible = true;
-          // gives a 404 error from SMK
-          // layers[7].visible = true;
           break;
 
         case "bans-and-prohibitions":
           layers[5].visible = true;
+          layers[18].visible = true;
           layers[19].visible = true;
           layers[20].visible = true;
-          layers[21].visible = true;
           break;
 
         case "smoke-forecast":
-          layers[14].visible = true;
+          layers[13].visible = true;
           break;
 
         case "fire-danger":
@@ -1115,18 +1112,18 @@ export class ActiveWildfireMapComponent
           break;
 
         case "local-authorities":
+          layers[14].visible = true;
           layers[15].visible = true;
           layers[16].visible = true;
           layers[17].visible = true;
-          layers[18].visible = true;
           break;
 
         case "routes-impacted":
-          layers[11].visible = true;
+          layers[10].visible = true;
           break;
 
         case "out-fires":
-          layers[9].visible = true;
+          layers[8].visible = true;
           break;
 
         case "all-layers":
@@ -1134,10 +1131,10 @@ export class ActiveWildfireMapComponent
 
         default:
           layers[0].visible = true;
+          layers[21].visible = true;
           layers[22].visible = true;
           layers[23].visible = true;
           layers[24].visible = true;
-          layers[25].visible = true;
       }
     } catch (error) {
       console.error("Error activating layers:", error);
