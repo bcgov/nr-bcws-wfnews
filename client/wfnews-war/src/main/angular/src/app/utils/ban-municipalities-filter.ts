@@ -1,5 +1,6 @@
 import * as turf from '@turf/turf';
 import { arcgisToGeoJSON } from '@terraformer/arcgis';
+import { queryAllFeatures } from './arcgis-query';
 import { ServerDataCache } from './server-data-cache';
 
 export const MUNICIPALITIES_TYPENAME =
@@ -264,22 +265,17 @@ export function fetchAgolBansFeatureCollection(
   }
   const url = buildAgolBansQueryUrl(agolBansUrl);
   return agolBans.get(url, () =>
-    fetch(url)
-      .then((resp) => (resp.ok ? resp.json() : Promise.reject(resp.status)))
-      .then((data): GeoJsonFeatureCollection => {
-        if (data?.error) {
-          throw new Error(data.error.message || 'AGOL query error');
-        }
-        const rawFeatures = Array.isArray(data?.features) ? data.features : [];
-        if (!rawFeatures.length) {
-          return { type: 'FeatureCollection', features: [] };
-        }
-        const converted = arcgisToGeoJSON({ features: rawFeatures } as any) as any;
-        return {
-          type: 'FeatureCollection',
-          features: Array.isArray(converted?.features) ? converted.features : [],
-        };
-      }),
+    queryAllFeatures(url).then((data): GeoJsonFeatureCollection => {
+      const rawFeatures = Array.isArray(data?.features) ? data.features : [];
+      if (!rawFeatures.length) {
+        return { type: 'FeatureCollection', features: [] };
+      }
+      const converted = arcgisToGeoJSON({ features: rawFeatures } as any) as any;
+      return {
+        type: 'FeatureCollection',
+        features: Array.isArray(converted?.features) ? converted.features : [],
+      };
+    }),
   );
 }
 
