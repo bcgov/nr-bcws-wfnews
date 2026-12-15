@@ -7,10 +7,6 @@ import {
 import { BansAndProhibitionsLayerConfig } from './layers/bans-and-prohibitions.config';
 import { LayerDisplayConfig } from './layer-display.config';
 import {
-  BANS_GEOMETRY_PRECISION,
-  BANS_MAX_ALLOWABLE_OFFSET,
-} from '@app/utils/ban-municipalities-filter';
-import {
   BANS_CAT1_DRAWING_INFO,
   BANS_CAT2_DRAWING_INFO,
   BANS_CAT3_DRAWING_INFO,
@@ -148,8 +144,6 @@ describe('BansAndProhibitionsLayerConfig', () => {
       expect(layer.where).toBe(prohibitionCategorySqlFilter(expected[i].cat));
       expect(layer.drawingInfo).toEqual(expected[i].drawingInfo);
       expect(layer.sharedBansCategory).toBe(expected[i].cat);
-      expect(layer.maxAllowableOffset).toBe(BANS_MAX_ALLOWABLE_OFFSET);
-      expect(layer.geometryPrecision).toBe(BANS_GEOMETRY_PRECISION);
       expect(layer.opacity).toBe(expected[i].opacity);
       expect(layer.layerName).toBeUndefined();
       expect(layer.sld).toBeUndefined();

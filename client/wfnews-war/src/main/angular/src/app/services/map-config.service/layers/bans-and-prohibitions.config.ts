@@ -1,9 +1,5 @@
 import { layerSettings } from '.';
 import {
-  BANS_GEOMETRY_PRECISION,
-  BANS_MAX_ALLOWABLE_OFFSET,
-} from '@app/utils/ban-municipalities-filter';
-import {
   BANS_CAT1_DRAWING_INFO,
   BANS_CAT2_DRAWING_INFO,
   BANS_CAT3_DRAWING_INFO,
@@ -27,8 +23,6 @@ export function BansAndProhibitionsLayerConfig(ls: layerSettings) {
       where: prohibitionCategorySqlFilter(1),
       drawingInfo: BANS_CAT1_DRAWING_INFO,
       sharedBansCategory: 1,
-      maxAllowableOffset: BANS_MAX_ALLOWABLE_OFFSET,
-      geometryPrecision: BANS_GEOMETRY_PRECISION,
       opacity: 0.5,
       titleAttribute: 'ACCESS_PROHIBITION_DESCRIPTION',
       geometryAttribute: 'SHAPE',
@@ -73,8 +67,6 @@ export function BansAndProhibitionsLayerConfig(ls: layerSettings) {
       where: prohibitionCategorySqlFilter(2),
       drawingInfo: BANS_CAT2_DRAWING_INFO,
       sharedBansCategory: 2,
-      maxAllowableOffset: BANS_MAX_ALLOWABLE_OFFSET,
-      geometryPrecision: BANS_GEOMETRY_PRECISION,
       opacity: 0.5,
       titleAttribute: 'ACCESS_PROHIBITION_DESCRIPTION',
       geometryAttribute: 'SHAPE',
@@ -119,8 +111,6 @@ export function BansAndProhibitionsLayerConfig(ls: layerSettings) {
       where: prohibitionCategorySqlFilter(3),
       drawingInfo: BANS_CAT3_DRAWING_INFO,
       sharedBansCategory: 3,
-      maxAllowableOffset: BANS_MAX_ALLOWABLE_OFFSET,
-      geometryPrecision: BANS_GEOMETRY_PRECISION,
       opacity: 0.4,
       titleAttribute: 'ACCESS_PROHIBITION_DESCRIPTION',
       geometryAttribute: 'SHAPE',

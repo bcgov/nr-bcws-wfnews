@@ -6,7 +6,8 @@ import { ServerDataCache } from './server-data-cache';
 export const MUNICIPALITIES_TYPENAME =
   'pub:WHSE_LEGAL_ADMIN_BOUNDARIES.ABMS_MUNICIPALITIES_SP';
 
-export const BANS_MAX_ALLOWABLE_OFFSET = 0.001;
+// About 2 px at zoom 12 (0.54 MB with gzip on INT); 0.001 was 6 px. Identify uses full shapes.
+export const BANS_MAX_ALLOWABLE_OFFSET = 0.0003;
 export const BANS_GEOMETRY_PRECISION = 5;
 
 const DEFAULT_BUFFER_KM = 10;

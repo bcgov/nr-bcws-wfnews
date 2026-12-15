@@ -427,7 +427,69 @@ describe('smk-esri-feature-hatch', () => {
       expect(spec.source.data.features).toEqual([]);
     });
 
-    it('resolves getFeaturesInArea locally for sharedBansCategory layers and delegates non-shared layers', async () => {
+    describe('Ban identify on the server', () => {
+      const serviceUrl = 'https://agol.example/Bans/FeatureServer/0';
+      const drawn = {
+        type: 'Feature',
+        properties: { OBJECTID: 99, CATEGORY: 'Category 2' },
+        geometry: { type: 'Polygon', coordinates: [KELOWNA_RING] },
+      };
+      const option = { layer: { source: { data: { type: 'FeatureCollection', features: [drawn] } } } };
+      const instance = { config: { sharedBansCategory: 2, serviceUrl, where: "CATEGORY LIKE '%2%'" } };
+      // Outside the drawn shape, but inside the full shape on the server.
+      const nearEdge = {
+        type: 'Feature',
+        properties: {},
+        geometry: { type: 'Polygon', coordinates: [[[-119.7, 49.85], [-119.65, 49.85], [-119.65, 49.9], [-119.7, 49.9], [-119.7, 49.85]]] },
+      };
+      const identify = (smk: any, area: any) =>
+        smk.TYPE.Layer['esri-feature'].prototype.getFeaturesInArea.call(instance, area, {}, option);
+      const patched = () => {
+        const smk: any = {
+          TYPE: { Layer: { 'esri-feature': { prototype: { getFeaturesInArea: jasmine.createSpy('orig') }, maplibre: { create: jasmine.createSpy('create') } } } },
+        };
+        registerEsriFeatureHatchPatterns(smk);
+        return smk;
+      };
+
+      it('takes the hit from the server, which tests the full shapes, and asks for ids only', async () => {
+        const fetchSpy = spyOn(window, 'fetch').and.returnValue(
+          Promise.resolve({ ok: true, json: () => Promise.resolve({ objectIdFieldName: 'OBJECTID', objectIds: [99] }) }) as any,
+        );
+
+        const hits = await identify(patched(), nearEdge);
+
+        expect(hits.map((f: any) => f.properties.OBJECTID)).toEqual([99]);
+        expect(hits[0]).not.toBe(drawn);
+        const url = new URL(String(fetchSpy.calls.mostRecent().args[0]));
+        expect(url.searchParams.get('returnIdsOnly')).toBe('true');
+        expect(url.searchParams.get('geometryType')).toBe('esriGeometryEnvelope');
+        expect(url.searchParams.get('where')).toBe("CATEGORY LIKE '%2%'");
+      });
+
+      it('finds nothing when the server finds nothing', async () => {
+        spyOn(window, 'fetch').and.returnValue(
+          Promise.resolve({ ok: true, json: () => Promise.resolve({ objectIdFieldName: 'OBJECTID', objectIds: [] }) }) as any,
+        );
+        const failed = await identify(patched(), nearEdge).then(() => null, (e: any) => e.message);
+        expect(failed).toBe('no features');
+      });
+
+      it('falls back to the drawn shapes when the server cannot answer', async () => {
+        spyOn(window, 'fetch').and.returnValue(Promise.reject(new Error('offline')));
+        const smk = patched();
+        const inside = {
+          type: 'Feature',
+          properties: {},
+          geometry: { type: 'Polygon', coordinates: [[[-119.5, 49.85], [-119.45, 49.85], [-119.45, 49.9], [-119.5, 49.9], [-119.5, 49.85]]] },
+        };
+
+        expect((await identify(smk, inside)).length).toBe(1);
+        expect(await identify(smk, nearEdge).then(() => null, (e: any) => e.message)).toBe('no features');
+      });
+    });
+
+    it('delegates getFeaturesInArea for non-shared layers', async () => {
       const originalGetFeatures = jasmine
         .createSpy('originalGetFeaturesInArea')
         .and.returnValue(Promise.resolve([{ type: 'Feature', properties: { NAME: 'AR-1' } }]));
@@ -446,20 +508,6 @@ describe('smk-esri-feature-hatch', () => {
       // Idempotent second call.
       registerEsriFeatureHatchPatterns(smk);
 
-      const loadedFeature = {
-        type: 'Feature',
-        properties: { PROT_BAP_SYSID: 99, CATEGORY: 'Category 2' },
-        geometry: { type: 'Polygon', coordinates: [KELOWNA_RING] },
-      };
-      const sharedInstance = { config: { sharedBansCategory: 2 } };
-      const option = {
-        layer: {
-          source: {
-            data: { type: 'FeatureCollection', features: [loadedFeature] },
-          },
-        },
-      };
-
       const insideArea = {
         type: 'Feature',
         properties: {},
@@ -468,39 +516,6 @@ describe('smk-esri-feature-hatch', () => {
           coordinates: [[[-119.5, 49.85], [-119.45, 49.85], [-119.45, 49.9], [-119.5, 49.9], [-119.5, 49.85]]],
         },
       };
-
-      const hits = await smk.TYPE.Layer['esri-feature'].prototype.getFeaturesInArea.call(
-        sharedInstance,
-        insideArea,
-        {},
-        option,
-      );
-      expect(originalGetFeatures).not.toHaveBeenCalled();
-      expect(hits.length).toBe(1);
-      expect(hits[0].properties.PROT_BAP_SYSID).toBe(99);
-      expect(hits[0]).not.toBe(loadedFeature);
-
-      const outsideArea = {
-        type: 'Feature',
-        properties: {},
-        geometry: {
-          type: 'Polygon',
-          coordinates: [[[-125, 52], [-124.9, 52], [-124.9, 52.1], [-125, 52.1], [-125, 52]]],
-        },
-      };
-
-      let rejectedError: any;
-      try {
-        await smk.TYPE.Layer['esri-feature'].prototype.getFeaturesInArea.call(
-          sharedInstance,
-          outsideArea,
-          {},
-          option,
-        );
-      } catch (err) {
-        rejectedError = err;
-      }
-      expect(rejectedError?.message).toBe('no features');
 
       const nonSharedInstance = { config: { id: 'area-restrictions' } };
       const delegated = await smk.TYPE.Layer['esri-feature'].prototype.getFeaturesInArea.call(

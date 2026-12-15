@@ -4,6 +4,7 @@ import {
   GeoJsonFeatureCollection,
 } from '@app/utils/ban-municipalities-filter';
 import { parseProhibitionCategories } from '@app/utils/prohibition-categories';
+import { queryAllFeatures } from '@app/utils/arcgis-query';
 
 export type HatchStyle = 'esriSFSBackwardDiagonal' | 'esriSFSForwardDiagonal';
 
@@ -290,13 +291,25 @@ function featureIntersectsArea(feature: any, area: any): boolean {
   }
 }
 
-/**
- * Patches SMK's `esri-feature` MapLibre layer factory and identify handler so:
- * 1. `esriSFSBackwardDiagonal` and `esriSFSForwardDiagonal` symbols render as
- *    repeating diagonal hatch patterns instead of solid fills.
- * 2. Layers tagged with `sharedBansCategory` share one generalized AGOL GeoJSON
- *    fetch and resolve map identify clicks locally from their loaded GeoJSON.
- */
+// Asks AGOL which Bans touch the area. It tests the full shapes and sends back only ids.
+function identifyBansOnServer(cfg: any, area: any): Promise<{ field: string; ids: Set<any> }> {
+  const params = new URLSearchParams({
+    where: cfg.where || '1=1',
+    geometry: turf.bbox(area).join(','),
+    geometryType: 'esriGeometryEnvelope',
+    inSR: '4326',
+    spatialRel: 'esriSpatialRelIntersects',
+    returnIdsOnly: 'true',
+    f: 'json',
+  });
+  const url = `${String(cfg.serviceUrl).replace(/\/+$/, '')}/query?${params}`;
+  return queryAllFeatures(url).then((data) => ({
+    field: data.objectIdFieldName || 'OBJECTID',
+    ids: new Set(data.objectIds || []),
+  }));
+}
+
+/** Draws Esri diagonal hatches, and gives the Ban layers one shared fetch and identify. */
 export function registerEsriFeatureHatchPatterns(SMK: any): void {
   const EsriFeatureLayer = SMK?.TYPE?.Layer?.['esri-feature'];
   const EsriFeatureMapLibreLayer = EsriFeatureLayer?.['maplibre'];
@@ -330,16 +343,21 @@ export function registerEsriFeatureHatchPatterns(SMK: any): void {
       EsriFeatureLayer.prototype.getFeaturesInArea = function (area: any, view: any, option: any) {
         const features = option?.layer?.source?.data?.features;
         if (isSharedBansCategory(this.config?.sharedBansCategory) && Array.isArray(features)) {
-          const matches = features.filter((feature: any) => featureIntersectsArea(feature, area));
-          if (!matches.length) {
-            return Promise.reject(new Error('no features'));
-          }
-          return Promise.resolve(
-            matches.map((feature: any) => ({
-              ...feature,
-              properties: { ...(feature.properties || {}) },
-            })),
-          );
+          // The drawn shapes are simplified, so they answer only when the server cannot.
+          return identifyBansOnServer(this.config, area)
+            .then(({ field, ids }) =>
+              features.filter((feature: any) => ids.has(feature?.properties?.[field])),
+            )
+            .catch(() => features.filter((feature: any) => featureIntersectsArea(feature, area)))
+            .then((matches: any[]) => {
+              if (!matches.length) {
+                return Promise.reject(new Error('no features'));
+              }
+              return matches.map((feature: any) => ({
+                ...feature,
+                properties: { ...(feature.properties || {}) },
+              }));
+            });
         }
 
         return originalGetFeaturesInArea.call(this, area, view, option);

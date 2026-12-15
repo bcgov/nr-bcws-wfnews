@@ -1,6 +1,4 @@
 import {
-  BANS_GEOMETRY_PRECISION,
-  BANS_MAX_ALLOWABLE_OFFSET,
   MUNICIPALITIES_TYPENAME,
 } from './ban-municipalities-filter';
 import {
@@ -190,8 +188,6 @@ describe('prohibition-categories', () => {
         where: prohibitionCategorySqlFilter(1),
         drawingInfo: BANS_CAT1_DRAWING_INFO,
         sharedBansCategory: 1,
-        maxAllowableOffset: BANS_MAX_ALLOWABLE_OFFSET,
-        geometryPrecision: BANS_GEOMETRY_PRECISION,
         opacity: 0.5,
         isVisible: true,
       });

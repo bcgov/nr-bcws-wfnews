@@ -1,6 +1,4 @@
 import {
-  BANS_GEOMETRY_PRECISION,
-  BANS_MAX_ALLOWABLE_OFFSET,
   clearBanMunicipalitiesCache as clearBanMunicipalitiesFilterCache,
   fetchActiveBanFeatures,
   fetchMunicipalityFeatures,
@@ -148,8 +146,6 @@ export function prohibitionCategoryPreviewLayer(
     where: prohibitionCategorySqlFilter(category),
     drawingInfo: BANS_DRAWING_INFO_BY_CATEGORY[category],
     sharedBansCategory: category,
-    maxAllowableOffset: BANS_MAX_ALLOWABLE_OFFSET,
-    geometryPrecision: BANS_GEOMETRY_PRECISION,
     opacity: 0.5,
     isVisible: true,
   };
