@@ -193,7 +193,8 @@ function isSharedBansCategory(value: any): value is 1 | 2 | 3 {
   return value === 1 || value === 2 || value === 3;
 }
 
-function createSharedBansMapLibreSpec(cfg: any, viewerMap: any) {
+function createSharedBansMapLibreSpec(cfg: any, viewer: any, layerKey: string) {
+  const viewerMap = viewer?.map;
   const sourceId = `_smk_esri_ft_${cfg.id}`;
   const opacity = cfg.opacity != null ? cfg.opacity : 1;
   const hatch = getSimpleHatchSpec(cfg.drawingInfo);
@@ -201,6 +202,10 @@ function createSharedBansMapLibreSpec(cfg: any, viewerMap: any) {
 
   return fetchAgolBansFeatureCollection(cfg.serviceUrl).then((fc) => {
     if (!fc) {
+      // SMK keeps this empty layer for good unless the next toggle can create it again.
+      if (viewer?.layerIdPromise) {
+        viewer.layerIdPromise[layerKey] = null;
+      }
       return {
         sourceId,
         source: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
@@ -305,7 +310,9 @@ export function registerEsriFeatureHatchPatterns(SMK: any): void {
         const viewerMap = this?.map;
 
         if (isSharedBansCategory(cfg?.sharedBansCategory)) {
-          return createSharedBansMapLibreSpec(cfg, viewerMap);
+          // SMK keys layerIdPromise by the joined layer ids.
+          const layerKey = (layers || []).map((layer: any) => layer.id ?? layer.config?.id).join('##');
+          return createSharedBansMapLibreSpec(cfg, this, layerKey);
         }
 
         const hatch = getSimpleHatchSpec(cfg?.drawingInfo);

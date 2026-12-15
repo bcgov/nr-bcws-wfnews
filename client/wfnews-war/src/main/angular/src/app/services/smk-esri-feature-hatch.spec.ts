@@ -383,6 +383,28 @@ describe('smk-esri-feature-hatch', () => {
       expect(spec3.layers[0].paint['fill-opacity']).toBe(0.4);
     });
 
+    it('lets the next toggle create a Ban layer again after its fetch fails', async () => {
+      spyOn(window, 'fetch').and.returnValue(Promise.reject(new Error('network failure')));
+      const smk: any = {
+        TYPE: {
+          Layer: {
+            'esri-feature': {
+              prototype: { getFeaturesInArea: jasmine.createSpy('getFeaturesInArea') },
+              maplibre: { create: jasmine.createSpy('create') },
+            },
+          },
+        },
+      };
+      registerEsriFeatureHatchPatterns(smk);
+      const viewer = { map: {}, layerIdPromise: { 'bans-and-prohibitions-cat1': Promise.resolve() } as any };
+
+      await smk.TYPE.Layer['esri-feature'].maplibre.create.call(viewer, [
+        { id: 'bans-and-prohibitions-cat1', config: { id: 'bans-and-prohibitions-cat1', serviceUrl: 'https://agol.example/Bans/FeatureServer/0', sharedBansCategory: 1, drawingInfo: BANS_CAT1_DRAWING_INFO } },
+      ]);
+
+      expect(viewer.layerIdPromise['bans-and-prohibitions-cat1']).toBeNull();
+    });
+
     it('returns empty layer spec without throwing when shared AGOL fetch fails', async () => {
       spyOn(window, 'fetch').and.returnValue(Promise.reject(new Error('network failure')));
       const smk: any = {
