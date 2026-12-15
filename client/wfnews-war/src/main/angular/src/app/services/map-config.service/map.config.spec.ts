@@ -100,9 +100,14 @@ describe('AreaRestrictionsLayerConfig', () => {
   it('configures area-restrictions as an AGOL esri-feature layer with local DataBC-matching hatch styling', () => {
     const layers = AreaRestrictionsLayerConfig({
       areaRestrictionsURL: 'https://agol.example/AreaRestrictions/FeatureServer/0',
+      openmapsBaseUrl: 'https://openmaps.example/wms',
     } as any);
 
-    expect(layers.length).toBe(1);
+    expect(layers.length).toBe(2);
+    const highlight = layers[1] as any;
+    expect(highlight.id).toBe('area-restrictions-highlight');
+    expect(highlight.type).toBe('wms');
+    expect(highlight.serviceUrl).toBe('https://openmaps.example/wms');
     const layer = layers[0] as any;
     expect(layer.id).toBe('area-restrictions');
     expect(layer.type).toBe('esri-feature');

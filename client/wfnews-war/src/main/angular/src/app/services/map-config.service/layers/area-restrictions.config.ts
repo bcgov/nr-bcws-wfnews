@@ -52,5 +52,14 @@ export function AreaRestrictionsLayerConfig(ls: layerSettings) {
         },
       ],
     },
+    {
+      type: 'wms',
+      id: 'area-restrictions-highlight',
+      title: 'BC Wildfire Area Restrictions',
+      serviceUrl: ls.openmapsBaseUrl,
+      layerName: 'pub:WHSE_LAND_AND_NATURAL_RESOURCE.PROT_RESTRICTED_AREAS_SP',
+      opacity: 0.8,
+      sld: `@${window.location.protocol}//${window.location.host}/assets/js/smk/area-restrictions-highlight.sld`,
+    },
   ];
 }

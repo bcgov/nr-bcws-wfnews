@@ -83,6 +83,11 @@ export function LayerDisplayConfig(mapServices: MapServices) {
       class: 'smk-inline-legend',
     },
     {
+      id: 'area-restrictions-highlight',
+      isVisible: false,
+      showItem: false,
+    },
+    {
       id: 'eccc-pm25-smoke-forecast',
       isVisible: false,
     },

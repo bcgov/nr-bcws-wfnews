@@ -119,6 +119,7 @@ export class MapLayersDrawerSectionComponent implements OnChanges {
         case 'active-wildfires-under-control':
           this.underControlWildfire = true;
           break;
+        case 'area-restrictions-highlight':
         case 'area-restrictions':
           this.areaRestrictions = true;
           break;
@@ -211,6 +212,7 @@ export class MapLayersDrawerSectionComponent implements OnChanges {
         itemId: 'active-wildfires-under-control',
         visible: this.underControlWildfire,
       },
+      { itemId: 'area-restrictions-highlight', visible: this.areaRestrictions },
       { itemId: 'area-restrictions', visible: this.areaRestrictions },
       {
         itemId: 'bans-and-prohibitions-cat1',
