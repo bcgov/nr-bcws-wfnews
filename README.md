@@ -2,12 +2,6 @@
 
 [![Lifecycle](https://img.shields.io/badge/Lifecycle-Maturing-007EC6)](https://github.com/bcgov/repomountie/blob/master/doc/lifecycle-badges.md)
 ![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)
-### Sonar Status
-[![Bugs](https://sonarcloud.io/api/project_badges/measure?project=bcgov_nr-bcws-wfnews&metric=bugs)](https://sonarcloud.io/summary/new_code?id=bcgov_nr-bcws-wfnews)
-[![Maintainability Rating](https://sonarcloud.io/api/project_badges/measure?project=bcgov_nr-bcws-wfnews&metric=sqale_rating)](https://sonarcloud.io/summary/new_code?id=bcgov_nr-bcws-wfnews)
-[![Reliability Rating](https://sonarcloud.io/api/project_badges/measure?project=bcgov_nr-bcws-wfnews&metric=reliability_rating)](https://sonarcloud.io/summary/new_code?id=bcgov_nr-bcws-wfnews)
-[![Security Rating](https://sonarcloud.io/api/project_badges/measure?project=bcgov_nr-bcws-wfnews&metric=security_rating)](https://sonarcloud.io/summary/new_code?id=bcgov_nr-bcws-wfnews)
-[![Vulnerabilities](https://sonarcloud.io/api/project_badges/measure?project=bcgov_nr-bcws-wfnews&metric=vulnerabilities)](https://sonarcloud.io/summary/new_code?id=bcgov_nr-bcws-wfnews)
 
 # Welcome to WFNEWS 2.0
 This is the primary code repository for WFNEWS 2.0
