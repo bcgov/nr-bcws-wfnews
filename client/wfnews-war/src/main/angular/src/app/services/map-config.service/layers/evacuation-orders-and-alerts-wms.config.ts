@@ -1,5 +1,9 @@
 import { layerSettings } from '.';
 
+/** Only active fire/wildfire evacuations belong on any map (excludes floods, All Clear, etc.). */
+export const EVACUATION_WHERE =
+  'ORDER_ALERT_STATUS <> \'All Clear\' and (EVENT_TYPE = \'Fire\' or EVENT_TYPE = \'Wildfire\')';
+
 /** An Order is red and an Alert is orange, on every map that draws them. */
 export const EVACUATION_DRAWING_INFO = {
   renderer: {
@@ -45,7 +49,7 @@ export function EvacuationOrdersLayerConfig(ls: layerSettings) {
       title: 'Evacuation Orders and Alerts',
       attribution: 'Copyright © DataBC, Government of British Columbia',
       serviceUrl: ls.evacOrdersURL,
-      where: 'ORDER_ALERT_STATUS <> \'All Clear\' and (EVENT_TYPE = \'Fire\' or EVENT_TYPE = \'Wildfire\')',
+      where: EVACUATION_WHERE,
       opacity: 0.65,
       titleAttribute: 'EVENT_NAME',
       popupTemplate:
